@@ -179,22 +179,22 @@ def _build_main_sheet(ws: Any, result: ReportResult, cache: Dict[str, Any]) -> D
     c_title.alignment = align_center
     ws.row_dimensions[1].height = 46
 
-    # Row 2: 报表日期 & 月时间进度
-    ws.merge_cells("A2:E2")
+    # Row 2: 报表日期（加大加粗更显眼） & 月时间进度 & 单位
+    ws.merge_cells("A2:F2")
     ws["A2"] = f"报表日期：{d.year}年{d.month}月1-{d.day}日"
-    ws["A2"].font = Font(name=FONT_NAME, size=11, bold=False, color=COLOR_DARK_TEXT)
+    ws["A2"].font = Font(name=FONT_NAME, size=14, bold=True, color="111827")
     ws["A2"].alignment = align_left
 
-    ws.merge_cells("K2:M2")
-    ws["K2"] = f"月时间进度：{result.month_progress * 100:.1f}%"
-    ws["K2"].font = Font(name=FONT_NAME, size=11, bold=True, color="1B4F9C")
-    ws["K2"].alignment = align_right
+    ws.merge_cells("G2:M2")
+    ws["G2"] = f"月时间进度：{result.month_progress * 100:.1f}%"
+    ws["G2"].font = Font(name=FONT_NAME, size=12, bold=True, color="1B4F9C")
+    ws["G2"].alignment = align_right
 
     ws.merge_cells("N2:P2")
     ws["N2"] = "单位：万元（吨油销售额：元）"
-    ws["N2"].font = Font(name=FONT_NAME, size=10, bold=False, color=COLOR_MUTED_TEXT)
+    ws["N2"].font = Font(name=FONT_NAME, size=11, bold=True, color=COLOR_MUTED_TEXT)
     ws["N2"].alignment = align_right
-    ws.row_dimensions[2].height = 24
+    ws.row_dimensions[2].height = 32
 
     # Row 3: 规则说明
     ws.merge_cells("A3:P3")
@@ -243,8 +243,8 @@ def _build_main_sheet(ws: Any, result: ReportResult, cache: Dict[str, Any]) -> D
             cell.font = Font(name=FONT_NAME, size=11, bold=True, color="0F172A")
             cell.alignment = align_center
             cell.border = border
-    ws.row_dimensions[4].height = 28
-    ws.row_dimensions[5].height = 48
+    ws.row_dimensions[4].height = 30
+    ws.row_dimensions[5].height = 56
 
     unit_to_main_row = {dr.unit: 6 + idx for idx, dr in enumerate(result.district_rows)}
     cum_sh = "'县区汇总与累月明细'"
@@ -353,10 +353,10 @@ def _build_main_sheet(ws: Any, result: ReportResult, cache: Dict[str, Any]) -> D
                 cell.number_format = "0.0%"
 
     col_widths = {
-        "A": 7.5, "B": 14.0, "C": 21.0, "D": 18.5,
-        "E": 12.0, "F": 18.5, "G": 18.5, "H": 11.0,
-        "I": 12.0, "J": 18.5, "K": 18.5, "L": 12.0, "M": 11.0,
-        "N": 8.0, "O": 14.0, "P": 13.0,
+        "A": 8.0, "B": 15.0, "C": 24.5, "D": 22.0,
+        "E": 13.0, "F": 23.5, "G": 23.5, "H": 12.0,
+        "I": 13.0, "J": 24.0, "K": 24.0, "L": 13.5, "M": 12.0,
+        "N": 8.5, "O": 15.0, "P": 14.5,
     }
     for col, w in col_widths.items():
         ws.column_dimensions[col].width = w
@@ -403,10 +403,11 @@ def _build_daozhan_sheet(
 
         r_title = cur_r
         r_meta = cur_r + 1
-        r_hdr1 = cur_r + 2
-        r_hdr2 = cur_r + 3
-        r_tot = cur_r + 4
-        r_first = cur_r + 5
+        r_rule = cur_r + 2
+        r_hdr1 = cur_r + 3
+        r_hdr2 = cur_r + 4
+        r_tot = cur_r + 5
+        r_first = cur_r + 6
         r_last = r_first + len(st_ranks) - 1
 
         # 标题行
@@ -414,29 +415,36 @@ def _build_daozhan_sheet(
         ws[f"A{r_title}"] = f"{d.year}年{d.month}月非油品基础品类销售进度表（{dist_name}）"
         ws[f"A{r_title}"].font = Font(name=FONT_NAME, size=20, bold=True, color="111827")
         ws[f"A{r_title}"].alignment = align_c
-        ws.row_dimensions[r_title].height = 42
+        ws.row_dimensions[r_title].height = 44
 
-        # 报表日期 + 月进度 + 单位（右侧辅助区标题：累月情况）
-        ws.merge_cells(f"A{r_meta}:G{r_meta}")
-        ws[f"A{r_meta}"] = f"报表日期：{d.year}年{d.month}月1-{d.day}日   |   综合完成率＝基础品类(130%封顶)×40%＋毛利×50%＋累月(130%封顶)×10%"
-        ws[f"A{r_meta}"].font = Font(name=FONT_NAME, size=10, color=COLOR_DARK_TEXT)
+        # 报表日期（加大加粗显眼展示） + 月进度 + 单位
+        ws.merge_cells(f"A{r_meta}:F{r_meta}")
+        ws[f"A{r_meta}"] = f"报表日期：{d.year}年{d.month}月1-{d.day}日"
+        ws[f"A{r_meta}"].font = Font(name=FONT_NAME, size=14, bold=True, color="111827")
         ws[f"A{r_meta}"].alignment = align_l
 
-        ws.merge_cells(f"K{r_meta}:M{r_meta}")
-        ws[f"K{r_meta}"] = f"月时间进度：{result.month_progress * 100:.1f}%"
-        ws[f"K{r_meta}"].font = Font(name=FONT_NAME, size=10.5, bold=True, color="1B4F9C")
-        ws[f"K{r_meta}"].alignment = align_r
+        ws.merge_cells(f"G{r_meta}:M{r_meta}")
+        ws[f"G{r_meta}"] = f"月时间进度：{result.month_progress * 100:.1f}%"
+        ws[f"G{r_meta}"].font = Font(name=FONT_NAME, size=12, bold=True, color="1B4F9C")
+        ws[f"G{r_meta}"].alignment = align_r
 
         ws.merge_cells(f"N{r_meta}:P{r_meta}")
-        ws[f"N{r_meta}"] = "单位：万元"
-        ws[f"N{r_meta}"].font = Font(name=FONT_NAME, size=10, color=COLOR_MUTED_TEXT)
+        ws[f"N{r_meta}"] = "单位：万元（吨油销售额：元）"
+        ws[f"N{r_meta}"].font = Font(name=FONT_NAME, size=11, bold=True, color=COLOR_MUTED_TEXT)
         ws[f"N{r_meta}"].alignment = align_r
+        ws.row_dimensions[r_meta].height = 32
 
-        ws.merge_cells(f"R{r_meta}:T{r_meta}")
-        ws[f"R{r_meta}"] = "累月营业额情况（辅助核算区，130%封顶）"
-        ws[f"R{r_meta}"].font = Font(name=FONT_NAME, size=9.5, bold=True, color=COLOR_MUTED_TEXT)
-        ws[f"R{r_meta}"].alignment = align_c
-        ws.row_dimensions[r_meta].height = 24
+        # 独立规则说明行（不与日期挤在同一行，确保零遮挡）
+        ws.merge_cells(f"A{r_rule}:P{r_rule}")
+        ws[f"A{r_rule}"] = "综合完成率＝基础品类完成率(130%封顶)×40%＋毛利完成率×50%＋累月营业额完成率(130%封顶)×10%"
+        ws[f"A{r_rule}"].font = Font(name=FONT_NAME, size=10.5, bold=True, color="374151")
+        ws[f"A{r_rule}"].alignment = align_l
+
+        ws.merge_cells(f"R{r_rule}:T{r_rule}")
+        ws[f"R{r_rule}"] = "累月营业额情况（辅助核算区，130%封顶）"
+        ws[f"R{r_rule}"].font = Font(name=FONT_NAME, size=9.5, bold=True, color=COLOR_MUTED_TEXT)
+        ws[f"R{r_rule}"].alignment = align_c
+        ws.row_dimensions[r_rule].height = 26
 
         # 表头（浅蓝色加粗）
         for col_l in ("A", "B", "C", "D"):
@@ -472,12 +480,12 @@ def _build_daozhan_sheet(
                 cell.font = Font(name=FONT_NAME, size=10.5, bold=True, color="0F172A")
                 cell.alignment = align_c
                 cell.border = border
-        ws.row_dimensions[r_hdr1].height = 26
-        ws.row_dimensions[r_hdr2].height = 44
+        ws.row_dimensions[r_hdr1].height = 30
+        ws.row_dimensions[r_hdr2].height = 56
 
         # 合计行（更浅蓝色加粗，目标与吨油直接引用《每日通报》对应县区行，与原表一致）
         m_row = unit_to_main_row[dist_name]
-        ws.row_dimensions[r_tot].height = 28
+        ws.row_dimensions[r_tot].height = 30
         ws[f"A{r_tot}"] = "-"
         ws[f"B{r_tot}"] = "合计"
         ws[f"C{r_tot}"] = f"={main_sh}!C{m_row}"
@@ -529,7 +537,7 @@ def _build_daozhan_sheet(
         for s_idx, sr in enumerate(st_ranks):
             r = r_first + s_idx
             fb_r = station_row_map[sr.name]
-            ws.row_dimensions[r].height = 25
+            ws.row_dimensions[r].height = 27
 
             ws[f"A{r}"] = sr.rank
             ws[f"B{r}"] = sr.short_name
@@ -587,11 +595,11 @@ def _build_daozhan_sheet(
         cur_r = r_last + 1
 
     col_widths = {
-        "A": 6.5, "B": 11.5, "C": 19.5, "D": 17.0,
-        "E": 11.0, "F": 17.0, "G": 17.0, "H": 10.5,
-        "I": 11.0, "J": 17.0, "K": 17.0, "L": 10.5, "M": 10.5,
-        "N": 7.0, "O": 11.5, "P": 11.5,
-        "Q": 2.5, "R": 11.5, "S": 11.5, "T": 11.5,
+        "A": 7.5, "B": 13.0, "C": 24.5, "D": 22.0,
+        "E": 12.5, "F": 23.5, "G": 23.5, "H": 12.0,
+        "I": 12.5, "J": 23.5, "K": 23.5, "L": 12.0, "M": 11.5,
+        "N": 8.0, "O": 13.0, "P": 13.5,
+        "Q": 3.0, "R": 13.5, "S": 13.5, "T": 13.5,
     }
     for col, w in col_widths.items():
         ws.column_dimensions[col].width = w

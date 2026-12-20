@@ -32,19 +32,19 @@ def export_report_png(result: ReportResult, output_path: str) -> None:
     pad_y = 28
 
     col_widths = [
-        58, 112, 152, 140,
-        94, 142, 142, 88,
-        94, 142, 142, 96, 88,
-        62, 112, 102,
+        58, 114, 162, 148,
+        96, 160, 160, 90,
+        96, 160, 160, 98, 90,
+        64, 114, 104,
     ]
     table_w = sum(col_widths)
     img_w = table_w + pad_x * 2
 
     title_h = 54
-    meta_h = 30
+    meta_h = 36
     rule_h = 30
     hdr1_h = 38
-    hdr2_h = 58
+    hdr2_h = 64
     row_h = 42
     total_rows = len(result.district_rows)
     table_h = hdr1_h + hdr2_h + row_h * total_rows
@@ -73,16 +73,17 @@ def export_report_png(result: ReportResult, output_path: str) -> None:
     )
     y += title_h
 
-    # 2. 报表日期（左） & 月时间进度 + 单位（右）
-    f_meta = QFont(FONT_NAME, 11)
+    # 2. 报表日期（加大加粗更显眼） & 月时间进度 + 单位（右）
+    f_meta = QFont(FONT_NAME, 14)
+    f_meta.setBold(True)
     painter.setFont(f_meta)
-    painter.setPen(QColor("#1F2937"))
+    painter.setPen(QColor("#0F172A"))
     painter.drawText(
         QRectF(pad_x, y, table_w * 0.45, meta_h),
         Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
         f"报表日期：{d.year}年{d.month}月1-{d.day}日",
     )
-    f_prog = QFont(FONT_NAME, 11)
+    f_prog = QFont(FONT_NAME, 12)
     f_prog.setBold(True)
     painter.setFont(f_prog)
     painter.setPen(QColor("#1B4F9C"))
@@ -220,19 +221,19 @@ def export_district_ranking_png(result: ReportResult, district_name: str, output
     pad_y = 26
 
     col_widths = [
-        54, 100, 146, 134,
-        90, 136, 136, 84,
-        90, 136, 136, 90, 84,
-        58, 100, 96,
+        58, 108, 160, 148,
+        96, 158, 158, 88,
+        96, 158, 158, 94, 88,
+        62, 108, 100,
     ]
     table_w = sum(col_widths)
     img_w = table_w + pad_x * 2
 
-    title_h = 50
-    meta_h = 28
+    title_h = 52
+    meta_h = 36
     rule_h = 28
-    hdr1_h = 36
-    hdr2_h = 54
+    hdr1_h = 38
+    hdr2_h = 62
     row_h = 36
     total_rows = 1 + len(st_ranks)
     table_h = hdr1_h + hdr2_h + row_h * total_rows
@@ -260,15 +261,16 @@ def export_district_ranking_png(result: ReportResult, district_name: str, output
     )
     y += title_h
 
-    f_meta = QFont(FONT_NAME, 10.5)
+    f_meta = QFont(FONT_NAME, 14.5)
+    f_meta.setBold(True)
     painter.setFont(f_meta)
-    painter.setPen(QColor("#1F2937"))
+    painter.setPen(QColor("#0F172A"))
     painter.drawText(
         QRectF(pad_x, y, table_w * 0.45, meta_h),
         Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
         f"报表日期：{d.year}年{d.month}月1-{d.day}日",
     )
-    f_prog = QFont(FONT_NAME, 10.5)
+    f_prog = QFont(FONT_NAME, 12)
     f_prog.setBold(True)
     painter.setFont(f_prog)
     painter.setPen(QColor("#1B4F9C"))

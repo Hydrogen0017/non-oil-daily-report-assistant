@@ -1794,7 +1794,7 @@ class MainWindow(QMainWindow):
         base_cap_cnt = sum(1 for sr in st_ranks if sr.base_capped)
         cum_cap_cnt = sum(1 for sr in st_ranks if sr.cum_capped)
         self.lbl_dz_title.setText(
-            f"{d.year}年{d.month}月非油品基础品类销售进度表 · {dist}（共 {len(st_ranks)} 站按综合完成率降序）"
+            f"{d.year}年{d.month}月1-{d.day}日  ·  {dist}非油品基础品类销售进度表（共 {len(st_ranks)} 站按综合完成率降序）"
         )
         self.lbl_dz_cap_info.setText(
             f"基础/累月 130%封顶 · 毛利不封顶  |  本县区触发：基础 {base_cap_cnt} 站 · 累月 {cum_cap_cnt} 站"
