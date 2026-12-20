@@ -14,6 +14,7 @@ from PySide6.QtCore import QDate, QEasingCurve, QPropertyAnimation, Qt, QThread,
 from PySide6.QtGui import QBrush, QColor, QFont, QIcon, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QCheckBox,
     QComboBox,
     QDateEdit,
@@ -41,6 +42,7 @@ from calculator import (
     ReportResult,
     auto_discover_files,
     compute_report,
+    generate_daily_briefing_text,
     infer_report_date_from_folder,
     parse_all_sources,
 )
@@ -717,12 +719,12 @@ class ConfirmExportDialog(QDialog):
 
 
 class ExportSuccessDialog(QDialog):
-    """简洁大气的导出成功对话框。"""
+    """简洁大气的导出成功对话框（附带文字通报快捷复制区）。"""
 
-    def __init__(self, xlsx_path: str, png_path: Optional[str], parent=None):
+    def __init__(self, xlsx_path: str, png_path: Optional[str], briefing_text: str = "", parent=None):
         super().__init__(parent)
         self.setWindowTitle("导出完成")
-        self.setFixedWidth(500)
+        self.setFixedWidth(560)
 
         lay = QVBoxLayout(self)
         lay.setContentsMargins(24, 22, 24, 22)
@@ -766,6 +768,34 @@ class ExportSuccessDialog(QDialog):
         il.addWidget(lbl_dir)
         lay.addWidget(info)
 
+        if briefing_text:
+            bcard = QFrame()
+            bcard.setProperty("class", "CleanCard")
+            bl = QVBoxLayout(bcard)
+            bl.setContentsMargins(14, 10, 14, 10)
+            bl.setSpacing(6)
+            bh = QHBoxLayout()
+            lbl_bt = QLabel("文字通报（可直接补充工作要求后一键复制群发）")
+            lbl_bt.setStyleSheet("color: #334155; font-size: 12px; font-weight: bold;")
+            bh.addWidget(lbl_bt)
+            bh.addStretch()
+            self.btn_copy_brief = QPushButton("复制文字通报")
+            self.btn_copy_brief.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.btn_copy_brief.setStyleSheet("padding: 3px 12px; font-size: 12px;")
+            self.btn_copy_brief.clicked.connect(self._on_copy_briefing)
+            bh.addWidget(self.btn_copy_brief)
+            bl.addLayout(bh)
+
+            self.txt_export_brief = QTextEdit()
+            self.txt_export_brief.setPlainText(briefing_text)
+            self.txt_export_brief.setFixedHeight(156)
+            self.txt_export_brief.setStyleSheet(
+                "background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 6px;"
+                "color: #0F172A; font-size: 12.5px; padding: 8px;"
+            )
+            bl.addWidget(self.txt_export_brief)
+            lay.addWidget(bcard)
+
         btns = QHBoxLayout()
         btn_dir = QPushButton("打开目录")
         btn_dir.clicked.connect(lambda: os.startfile(os.path.dirname(xlsx_path)))
@@ -785,6 +815,12 @@ class ExportSuccessDialog(QDialog):
         btn_ok.clicked.connect(self.accept)
         btns.addWidget(btn_ok)
         lay.addLayout(btns)
+
+    def _on_copy_briefing(self) -> None:
+        if hasattr(self, "txt_export_brief"):
+            QApplication.clipboard().setText(self.txt_export_brief.toPlainText())
+            self.btn_copy_brief.setText("✓ 已复制")
+            QTimer.singleShot(1800, lambda: self.btn_copy_brief.setText("复制文字通报"))
 
 
 class ParseWorker(QThread):
@@ -1163,7 +1199,43 @@ class MainWindow(QMainWindow):
         dz_lay.addWidget(self.tbl_daozhan, 1)
         self.preview_tabs.addTab(tab_dz, "  分县区到站排名  ")
 
-        # Tab 3: 44 站明细
+        # Tab 3: 文字通报生成（自动依据报表数据生成，工作要求留空，支持一键复制）
+        tab_brief = QWidget()
+        bf_lay = QVBoxLayout(tab_brief)
+        bf_lay.setContentsMargins(18, 14, 18, 14)
+        bf_lay.setSpacing(10)
+
+        bf_bar = QHBoxLayout()
+        bf_bar.setSpacing(8)
+        lbl_bf_tip = QLabel("已根据《每日通报》数据自动生成文字进度通报（“工作要求”默认留空，可直接补充后复制群发）")
+        lbl_bf_tip.setStyleSheet("color:#475569; font-size:12.5px;")
+        bf_bar.addWidget(lbl_bf_tip)
+        bf_bar.addStretch()
+
+        self.btn_regen_brief = QPushButton("按最新数据重置")
+        self.btn_regen_brief.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_regen_brief.setEnabled(False)
+        self.btn_regen_brief.clicked.connect(lambda: self._render_briefing(preserve_requirement=False))
+        bf_bar.addWidget(self.btn_regen_brief)
+
+        self.btn_copy_brief_tab = ShimmerButton("一键复制文字通报")
+        self.btn_copy_brief_tab.setObjectName("PrimaryBtn")
+        self.btn_copy_brief_tab.setEnabled(False)
+        self.btn_copy_brief_tab.clicked.connect(self._on_copy_briefing_text)
+        bf_bar.addWidget(self.btn_copy_brief_tab)
+        bf_lay.addLayout(bf_bar)
+
+        self.txt_briefing = QTextEdit()
+        self.txt_briefing.setPlaceholderText("拖入或选择日报文件夹后，此处自动生成规范格式的进度文字通报...")
+        self.txt_briefing.setStyleSheet(
+            "QTextEdit { background-color: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 10px;"
+            "color: #0F172A; font-size: 14px; padding: 16px; line-height: 1.75; }"
+            "QTextEdit:focus { border: 1.5px solid #1D4ED8; }"
+        )
+        bf_lay.addWidget(self.txt_briefing, 1)
+        self.preview_tabs.addTab(tab_brief, "  文字通报生成  ")
+
+        # Tab 4: 44 站明细
         tab_st = QWidget()
         tst = QVBoxLayout(tab_st)
         tst.setContentsMargins(14, 12, 14, 12)
@@ -1571,6 +1643,8 @@ class MainWindow(QMainWindow):
 
         self.btn_hero_export.setEnabled(True)
         self.btn_export_dz_png.setEnabled(True)
+        self.btn_regen_brief.setEnabled(True)
+        self.btn_copy_brief_tab.setEnabled(True)
         self._set_step_state(3)
         if not silent:
             self.toast.show_message(f"✓  已完成 {report_date.strftime('%Y年%m月%d日')} 全部 44 站与分县区排名核算")
@@ -1617,6 +1691,7 @@ class MainWindow(QMainWindow):
         self._render_kpis(animate=animate)
         self._render_summary_table()
         self._render_daozhan_table()
+        self._render_briefing(preserve_requirement=True)
         self._render_station_preview()
         self._render_log()
 
@@ -1823,6 +1898,28 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             QMessageBox.critical(self, "导出失败", str(exc))
 
+    def _extract_work_requirement(self) -> str:
+        cur = self.txt_briefing.toPlainText()
+        marker = "工作要求："
+        idx = cur.find(marker)
+        if idx >= 0:
+            return cur[idx + len(marker):].strip()
+        return ""
+
+    def _render_briefing(self, preserve_requirement: bool = True) -> None:
+        if not self.current_result:
+            return
+        req = self._extract_work_requirement() if preserve_requirement else ""
+        text = generate_daily_briefing_text(self.current_result, work_requirement=req)
+        self.txt_briefing.setPlainText(text)
+
+    def _on_copy_briefing_text(self) -> None:
+        txt = self.txt_briefing.toPlainText().strip()
+        if not txt:
+            return
+        QApplication.clipboard().setText(txt)
+        self.toast.show_message("✓  文字通报已复制到剪贴板，可直接粘贴群发")
+
     def _render_station_preview(self) -> None:
         res = self.current_result
         if not res:
@@ -1902,7 +1999,12 @@ class MainWindow(QMainWindow):
 
             self.storage.data["last_export_dir"] = os.path.dirname(xlsx_path)
             self.storage.save()
-            ExportSuccessDialog(xlsx_path, png_path, parent=self).exec()
+            ExportSuccessDialog(
+                xlsx_path,
+                png_path,
+                briefing_text=self.txt_briefing.toPlainText(),
+                parent=self,
+            ).exec()
         except Exception as exc:
             QMessageBox.critical(self, "导出失败", f"保存失败（请确认文件未被 Excel 占用）：\n{exc}")
 

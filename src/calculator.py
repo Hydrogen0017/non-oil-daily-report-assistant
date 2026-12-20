@@ -1017,3 +1017,63 @@ def compute_report(
         district_station_rankings=district_station_rankings,
         warnings=list(parsed.warnings),
     )
+
+
+def _brief_unit_name(unit: str) -> str:
+    """文字通报中的单位简称：如“XX经营部”简写为“XX”。"""
+    u = (unit or "").strip()
+    if u.endswith("经营部") and len(u) > 3:
+        return u[:-3]
+    return u
+
+
+def generate_daily_briefing_text(result: ReportResult, work_requirement: str = "") -> str:
+    """
+    根据《每日通报》汇总数据自动撰写文字进度通报：
+    - 第 1 行：M月D日进度通报（扣除非非数据）：
+    - 第 2 行：截止到M月D日，毛利(不含非非)完成X万元，完成率X%，毛利率X%；基础品类(不含非非)完成X万元，完成率X%。
+    - 第 3 行：分单位看毛利完成（按毛利完成率）、基础品类完成（按基础品类完成率）、门零销售（按门零吨油销售额）的最高/最低单位。
+    - 第 4 行：工作要求：（默认留空，支持用户补充）。
+    """
+    d = result.report_date
+    tot = result.district_rows[0]
+    core = [r for r in result.district_rows if r.row_type == "district"]
+
+    p_excl = tot.profit_excl_wan
+    p_rate = (tot.profit_rate or 0.0) * 100.0
+    gm = (tot.gross_margin or 0.0) * 100.0
+    b_excl = tot.base_excl_wan
+    b_rate = (tot.base_rate or 0.0) * 100.0
+
+    line1 = f"{d.month}月{d.day}日进度通报（扣除非非数据）："
+    line2 = (
+        f"      截止到{d.month}月{d.day}日，毛利(不含非非)完成{p_excl:.1f}万元，"
+        f"完成率{p_rate:.1f}%，毛利率{gm:.1f}%；"
+        f"基础品类(不含非非)完成{b_excl:.1f}万元，完成率{b_rate:.1f}%。"
+    )
+
+    if len(core) >= 2:
+        p_sorted = sorted(core, key=lambda r: (r.profit_rate if r.profit_rate is not None else -1e9), reverse=True)
+        b_sorted = sorted(core, key=lambda r: (r.base_rate if r.base_rate is not None else -1e9), reverse=True)
+        t_sorted = sorted(core, key=lambda r: (r.ton_oil_sales if r.ton_oil_sales is not None else -1e9), reverse=True)
+
+        p_hi, p_lo = _brief_unit_name(p_sorted[0].unit), _brief_unit_name(p_sorted[-1].unit)
+        b_hi, b_lo = _brief_unit_name(b_sorted[0].unit), _brief_unit_name(b_sorted[-1].unit)
+        t_hi, t_lo = _brief_unit_name(t_sorted[0].unit), _brief_unit_name(t_sorted[-1].unit)
+
+        line3 = (
+            f"      分单位看毛利完成，{p_hi}最高、{p_lo}最低；"
+            f"分单位看基础品类完成，{b_hi}最高，{b_lo}最低。"
+            f"分单位看门零销售，{t_hi}最高，{t_lo}最低。"
+        )
+    else:
+        line3 = ""
+
+    req = (work_requirement or "").strip()
+    line4 = f"工作要求：{req}"
+    parts = [line1, line2]
+    if line3:
+        parts.append(line3)
+    parts.append(line4)
+    return "\n".join(parts)
+
