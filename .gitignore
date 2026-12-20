@@ -1,0 +1,23 @@
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# PyInstaller intermediate build files
+build/
+dist/
+*.spec
+
+# Local runtime config / user adjustments cache (contains local paths & user edits)
+data/app_data.json
+data/*.bak
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+*.log
+.vscode/
+.idea/

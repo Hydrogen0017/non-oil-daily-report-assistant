@@ -1,0 +1,81 @@
+非商业使用许可协议（Non-Commercial Personal & Internal Use License）
+Version 1.0
+
+版权所有 (c) 2026 Hydrogen0017。保留所有权利。
+Copyright (c) 2026 Hydrogen0017. All Rights Reserved.
+
+========================================================================
+中文条款（具有同等法律效力）
+========================================================================
+
+在遵守本协议全部条款的前提下，版权持有人授予您一项有限的、非独占的、
+不可转让的、不可再许可且可撤销的许可，仅允许您出于以下目的下载、运行、
+查看或在本地修改本软件及其源代码（以下简称“本软件”）：
+
+1. 允许的使用范围
+   (a) 个人学习、技术研究与学术交流；
+   (b) 非营利性质的个人或内部办公辅助使用（不得对外提供收费服务）。
+
+2. 明确禁止的行为
+   未经版权持有人事先书面许可，您不得直接或间接地进行以下任何行为：
+   (a) 商业使用：将本软件的全部或部分用于任何商业目的，包括但不限于出售、
+       出租、出借、付费部署、商业技术支持、商业培训或捆绑至任何收费产品；
+   (b) 二次分发：以源代码、可执行文件、安装包、镜像或衍生作品等任何形式，
+       向第三方公开或私下再分发、转售、再许可或上传至其他平台；
+   (c) 网络服务化：将本软件或其修改版本部署为在线服务（SaaS）、API 服务或
+       任何供第三方访问的商业/公共服务；
+   (d) 去除版权声明：删除、篡改或隐藏本软件中包含的任何版权声明、作者标识
+       及本许可协议文本。
+
+3. 知识产权归属
+   本软件及其所有文档、界面设计、图标与源代码的全部知识产权归版权持有人
+   Hydrogen0017 所有。本协议不向您转让任何所有权、商标权或专利权。
+
+4. 免责声明
+   本软件按“现状”（AS IS）提供，不附带任何明示或暗示的担保（包括但不限于
+   适销性、特定用途适用性及不侵权担保）。在任何情况下，版权持有人均不对因
+   使用或无法使用本软件而导致的任何直接、间接、偶然、特殊或后果性损失承担
+   责任。
+
+5. 协议终止
+   如您违反本协议的任何条款，本许可将自动终止，您必须立即停止使用并销毁
+   您所持有的全部本软件副本及衍生作品。
+
+如需商业授权或二次分发许可，请联系版权持有人（GitHub: @Hydrogen0017）。
+
+========================================================================
+English Terms
+========================================================================
+
+Subject to full compliance with this License, the Copyright Holder grants
+you a limited, non-exclusive, non-transferable, non-sublicensable, and
+revocable license to download, execute, view, and locally modify this
+Software and its source code solely for:
+
+1. Permitted Use
+   (a) Personal learning, study, and non-commercial research;
+   (b) Non-commercial personal or internal workflow assistance.
+
+2. Prohibited Actions
+   Without prior written permission from the Copyright Holder, you may NOT:
+   (a) Commercial Use: Use all or any part of the Software for any
+       commercial purpose, including sale, rental, leasing, paid
+       deployment, commercial consulting, or bundling with paid products;
+   (b) Redistribution: Redistribute, republish, sublicense, or transfer
+       the Software or any derivative works (in source or binary form)
+       to any third party;
+   (c) Hosted Services: Offer the Software or any modified version as a
+       hosted service, SaaS, or API accessible by third parties;
+   (d) Notice Removal: Remove, obscure, or alter any copyright notices,
+       attribution, or this License text.
+
+3. Disclaimer of Warranty
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+   OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+   MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT.
+   IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES,
+   OR OTHER LIABILITY ARISING FROM THE USE OF THE SOFTWARE.
+
+4. Termination
+   This License terminates automatically if you breach any of its terms.
+   For commercial licensing inquiries, contact @Hydrogen0017 on GitHub.
