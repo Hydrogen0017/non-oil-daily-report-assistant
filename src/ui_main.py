@@ -57,6 +57,7 @@ from ui_effects import (
     FloatingToast,
     ShimmerButton,
     SlidingNavList,
+    SpringBotAvatar,
     apply_soft_shadow,
 )
 
@@ -77,48 +78,48 @@ EXECUTIVE_LIGHT_QSS = f"""
 * {{
     font-family: "{FONT_FAMILY}", "Microsoft YaHei", sans-serif;
     font-size: 13px;
-    color: #1E293B;
+    color: #18181B;
 }}
 QMainWindow, QDialog {{
-    background-color: #F5F7FA;
+    background-color: #FAFAFA;
 }}
 QWidget#MainArea {{
-    background-color: #F5F7FA;
+    background-color: #FAFAFA;
 }}
 QFrame#Sidebar {{
     background-color: #FFFFFF;
-    border-right: 1px solid #E5EAF2;
+    border-right: 1px solid #E4E4E7;
 }}
 QLabel#BrandTitle {{
-    color: #0F172A;
-    font-size: 16.5px;
+    color: #09090B;
+    font-size: 15.5px;
     font-weight: bold;
 }}
 QLabel#BrandSub {{
-    color: #64748B;
+    color: #71717A;
     font-size: 11.5px;
 }}
 
-/* 纯白高级卡片 */
+/* Codex 极简纯白细描边卡片 */
 QFrame.CleanCard {{
     background-color: #FFFFFF;
-    border: 1px solid #E5EAF2;
-    border-radius: 14px;
+    border: 1px solid #E4E4E7;
+    border-radius: 12px;
 }}
 QFrame.KpiCard {{
     background-color: #FFFFFF;
-    border: 1px solid #E5EAF2;
+    border: 1px solid #E4E4E7;
     border-radius: 12px;
 }}
 QFrame.SubCard {{
-    background-color: #F8FAFC;
-    border: 1px solid #E2E8F0;
+    background-color: #FAFAFA;
+    border: 1px solid #E4E4E7;
     border-radius: 10px;
 }}
 
-/* 顶部极简步骤胶囊 */
+/* 顶部极简步骤胶囊（纯黑白灰） */
 QLabel.StepActive {{
-    background-color: #1D4ED8;
+    background-color: #09090B;
     color: #FFFFFF;
     border-radius: 13px;
     padding: 4px 14px;
@@ -126,9 +127,9 @@ QLabel.StepActive {{
     font-weight: bold;
 }}
 QLabel.StepDone {{
-    background-color: #EFF4FF;
-    color: #1D4ED8;
-    border: 1px solid #BFDBFE;
+    background-color: #F4F4F5;
+    color: #18181B;
+    border: 1px solid #D4D4D8;
     border-radius: 13px;
     padding: 4px 14px;
     font-size: 12px;
@@ -136,26 +137,26 @@ QLabel.StepDone {{
 }}
 QLabel.StepIdle {{
     background-color: #FFFFFF;
-    color: #94A3B8;
-    border: 1px solid #E2E8F0;
+    color: #A1A1AA;
+    border: 1px solid #E4E4E7;
     border-radius: 13px;
     padding: 4px 14px;
     font-size: 12px;
 }}
 
-/* 文件状态芯片 */
+/* 文件状态芯片（极克制点缀） */
 QPushButton.FileChipOk {{
-    background-color: #F0FDF4;
-    color: #15803D;
-    border: 1px solid #BBF7D0;
+    background-color: #FFFFFF;
+    color: #09090B;
+    border: 1px solid #D4D4D8;
     border-radius: 14px;
     padding: 4px 12px;
     font-size: 12px;
     font-weight: 500;
 }}
 QPushButton.FileChipOk:hover {{
-    background-color: #DCFCE7;
-    border-color: #86EFAC;
+    background-color: #F4F4F5;
+    border-color: #18181B;
 }}
 QPushButton.FileChipWarn {{
     background-color: #FFFBEB;
@@ -170,62 +171,62 @@ QPushButton.FileChipWarn:hover {{
     background-color: #FEF3C7;
 }}
 QPushButton.FileChipOpt {{
-    background-color: #F8FAFC;
-    color: #64748B;
-    border: 1px solid #E2E8F0;
+    background-color: #FAFAFA;
+    color: #71717A;
+    border: 1px solid #E4E4E7;
     border-radius: 14px;
     padding: 4px 12px;
     font-size: 12px;
 }}
 QPushButton.FileChipOpt:hover {{
-    background-color: #F1F5F9;
-    border-color: #CBD5E1;
-    color: #334155;
+    background-color: #F4F4F5;
+    border-color: #A1A1AA;
+    color: #18181B;
 }}
 
-/* 按钮体系（单色克制商务蓝） */
+/* Codex 黑曜石单色按钮体系 */
 QPushButton {{
     background-color: #FFFFFF;
-    border: 1px solid #D5DEE9;
+    border: 1px solid #D4D4D8;
     border-radius: 8px;
     padding: 7px 15px;
-    color: #334155;
+    color: #18181B;
     font-weight: 500;
 }}
 QPushButton:hover {{
-    background-color: #F8FAFC;
-    border-color: #94A3B8;
-    color: #0F172A;
+    background-color: #F4F4F5;
+    border-color: #A1A1AA;
+    color: #09090B;
 }}
 QPushButton:pressed {{
-    background-color: #EEF2F7;
+    background-color: #E4E4E7;
 }}
 QPushButton:disabled {{
-    background-color: #F1F5F9;
-    border-color: #E2E8F0;
-    color: #94A3B8;
+    background-color: #F4F4F5;
+    border-color: #E4E4E7;
+    color: #A1A1AA;
 }}
 QPushButton#HeroBtn {{
-    background-color: #1D4ED8;
+    background-color: #09090B;
     border: none;
     border-radius: 9px;
     color: #FFFFFF;
-    font-size: 14px;
+    font-size: 13.5px;
     font-weight: bold;
-    padding: 9px 24px;
+    padding: 9px 22px;
 }}
 QPushButton#HeroBtn:hover {{
-    background-color: #1E40AF;
+    background-color: #27272A;
 }}
 QPushButton#HeroBtn:pressed {{
-    background-color: #1E3A8A;
+    background-color: #3F3F46;
 }}
 QPushButton#HeroBtn:disabled {{
-    background-color: #CBD5E1;
+    background-color: #D4D4D8;
     color: #FFFFFF;
 }}
 QPushButton#PrimaryBtn {{
-    background-color: #1D4ED8;
+    background-color: #09090B;
     border: none;
     border-radius: 8px;
     color: #FFFFFF;
@@ -233,7 +234,7 @@ QPushButton#PrimaryBtn {{
     padding: 7px 16px;
 }}
 QPushButton#PrimaryBtn:hover {{
-    background-color: #1E40AF;
+    background-color: #27272A;
 }}
 QPushButton#DangerBtn {{
     background-color: #FFFFFF;
@@ -246,22 +247,22 @@ QPushButton#DangerBtn:hover {{
     border-color: #FCA5A5;
 }}
 QPushButton.DistSegBtn {{
-    background-color: #F8FAFC;
-    border: 1px solid #D5DEE9;
+    background-color: #FFFFFF;
+    border: 1px solid #E4E4E7;
     border-radius: 15px;
     padding: 5px 15px;
-    color: #475569;
+    color: #52525B;
     font-size: 12.5px;
     font-weight: 500;
 }}
 QPushButton.DistSegBtn:hover {{
-    background-color: #EFF4FF;
-    border-color: #93C5FD;
-    color: #1D4ED8;
+    background-color: #F4F4F5;
+    border-color: #A1A1AA;
+    color: #09090B;
 }}
 QPushButton.DistSegBtnActive {{
-    background-color: #1D4ED8;
-    border: 1px solid #1D4ED8;
+    background-color: #09090B;
+    border: 1px solid #09090B;
     border-radius: 15px;
     padding: 5px 15px;
     color: #FFFFFF;
@@ -272,93 +273,93 @@ QPushButton.DistSegBtnActive {{
 /* 输入框与下拉框 */
 QLineEdit, QComboBox, QDateEdit, QDoubleSpinBox {{
     background-color: #FFFFFF;
-    border: 1px solid #D5DEE9;
+    border: 1px solid #D4D4D8;
     border-radius: 8px;
     padding: 5px 10px;
-    color: #0F172A;
+    color: #09090B;
     min-height: 22px;
 }}
 QLineEdit:hover, QComboBox:hover, QDateEdit:hover, QDoubleSpinBox:hover {{
-    border-color: #94A3B8;
+    border-color: #A1A1AA;
 }}
 QLineEdit:focus, QComboBox:focus, QDateEdit:focus, QDoubleSpinBox:focus {{
-    border: 1.5px solid #1D4ED8;
+    border: 1.5px solid #09090B;
 }}
 QComboBox QAbstractItemView {{
     background-color: #FFFFFF;
-    color: #0F172A;
-    border: 1px solid #CBD5E1;
-    selection-background-color: #EFF4FF;
-    selection-color: #1D4ED8;
+    color: #09090B;
+    border: 1px solid #D4D4D8;
+    selection-background-color: #F4F4F5;
+    selection-color: #09090B;
 }}
 QCheckBox {{
     spacing: 8px;
-    color: #334155;
+    color: #27272A;
 }}
 QCheckBox::indicator {{
     width: 16px;
     height: 16px;
     border-radius: 4px;
-    border: 1.5px solid #94A3B8;
+    border: 1.5px solid #A1A1AA;
     background-color: #FFFFFF;
 }}
 QCheckBox::indicator:checked {{
-    background-color: #1D4ED8;
-    border-color: #1D4ED8;
+    background-color: #09090B;
+    border-color: #09090B;
     image: url({CHECK_ICON_URL});
 }}
 
 /* 简洁现代数据表 */
 QTableWidget {{
     background-color: #FFFFFF;
-    alternate-background-color: #F9FBFE;
-    border: 1px solid #E2E8F0;
+    alternate-background-color: #FAFAFA;
+    border: 1px solid #E4E4E7;
     border-radius: 8px;
-    gridline-color: #E8EEF6;
-    color: #1E293B;
-    selection-background-color: #EFF4FF;
-    selection-color: #1D4ED8;
+    gridline-color: #F0F0F2;
+    color: #18181B;
+    selection-background-color: #F4F4F5;
+    selection-color: #09090B;
 }}
 QTableWidget QHeaderView::section {{
-    background-color: #F1F5F9;
-    color: #334155;
+    background-color: #F4F4F5;
+    color: #27272A;
     font-weight: bold;
     padding: 7px 6px;
-    border: 1px solid #E2E8F0;
+    border: 1px solid #E4E4E7;
 }}
 QTableCornerButton::section {{
-    background-color: #F1F5F9;
-    border: 1px solid #E2E8F0;
+    background-color: #F4F4F5;
+    border: 1px solid #E4E4E7;
 }}
 
-/* 《每日通报》标准成表预览 */
+/* 《每日通报》标准成表预览（忠实还原导出Excel色系） */
 QTableWidget#PaperTable {{
     background-color: #FFFFFF;
     border: 1px solid #9DB6D8;
     border-radius: 6px;
     gridline-color: #C9D8EC;
-    color: #0F172A;
-    selection-background-color: #EFF4FF;
-    selection-color: #0F172A;
+    color: #09090B;
+    selection-background-color: #F4F4F5;
+    selection-color: #09090B;
 }}
 QTableWidget#PaperTable QHeaderView::section {{
     background-color: #BDD7EE;
-    color: #0F172A;
+    color: #09090B;
     font-size: 11.5px;
     font-weight: bold;
     padding: 5px 2px;
     border: 1px solid #9DB6D8;
 }}
 
-/* 简洁 Tab 栏 */
+/* Codex 极简 Tab 栏 */
 QTabWidget::pane {{
-    border: 1px solid #E5EAF2;
+    border: 1px solid #E4E4E7;
     border-radius: 12px;
     background-color: #FFFFFF;
 }}
 QTabBar::tab {{
     background-color: transparent;
-    color: #64748B;
+    color: #71717A;
     padding: 8px 18px;
     border-top-left-radius: 8px;
     border-top-right-radius: 8px;
@@ -366,21 +367,21 @@ QTabBar::tab {{
     font-weight: 500;
 }}
 QTabBar::tab:hover {{
-    color: #0F172A;
-    background-color: #EDF2F7;
+    color: #09090B;
+    background-color: #F4F4F5;
 }}
 QTabBar::tab:selected {{
     background-color: #FFFFFF;
-    color: #1D4ED8;
+    color: #09090B;
     font-weight: bold;
-    border: 1px solid #E5EAF2;
+    border: 1px solid #E4E4E7;
     border-bottom: none;
 }}
 QTextEdit {{
-    background-color: #F8FAFC;
-    border: 1px solid #E2E8F0;
+    background-color: #FAFAFA;
+    border: 1px solid #E4E4E7;
     border-radius: 8px;
-    color: #334155;
+    color: #18181B;
     padding: 10px;
 }}
 QScrollBar:vertical {{
@@ -388,12 +389,12 @@ QScrollBar:vertical {{
     width: 7px;
 }}
 QScrollBar::handle:vertical {{
-    background: #CBD5E1;
+    background: #D4D4D8;
     border-radius: 3.5px;
     min-height: 24px;
 }}
 QScrollBar::handle:vertical:hover {{
-    background: #94A3B8;
+    background: #A1A1AA;
 }}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
     height: 0px;
@@ -585,7 +586,7 @@ class ConfirmExportDialog(QDialog):
         m = self.storage.data.get("active_adjustment_month", "")
         lbl_m = QLabel(f"归属月份：{m} · 跨月自动清零")
         lbl_m.setStyleSheet(
-            "color: #1D4ED8; background-color: #EFF4FF; border-radius: 10px;"
+            "color: #18181B; background-color: #F4F4F5; border: 1px solid #E4E4E7; border-radius: 10px;"
             "padding: 3px 10px; font-size: 11.5px; font-weight: bold;"
         )
         hdr.addWidget(lbl_m)
@@ -689,9 +690,9 @@ class ConfirmExportDialog(QDialog):
             top_txt = f"{top1.unit} ({_fmt_pct(top1.composite_rate)})" if top1 else "—"
             self.lbl_summary.setText(
                 f"<b>{d.year}年{d.month}月1-{d.day}日</b>（进度 {res.month_progress*100:.1f}%） · "
-                f"基础品类 <b style='color:#1D4ED8'>{tot.base_excl_wan:.1f}万</b>（{_fmt_pct(tot.base_rate)}） · "
-                f"券后毛利 <b style='color:#059669'>{tot.profit_excl_wan:.1f}万</b>（{_fmt_pct(tot.profit_rate)}） · "
-                f"综合第一 <b style='color:#0F172A'>{top_txt}</b>"
+                f"基础品类 <b style='color:#09090B'>{tot.base_excl_wan:.1f}万</b>（{_fmt_pct(tot.base_rate)}） · "
+                f"券后毛利 <b style='color:#09090B'>{tot.profit_excl_wan:.1f}万</b>（{_fmt_pct(tot.profit_rate)}） · "
+                f"综合第一 <b style='color:#09090B'>{top_txt}</b>"
             )
 
         adjs = self.storage.get_manual_adjustments()
@@ -704,7 +705,7 @@ class ConfirmExportDialog(QDialog):
         for r, (st_name, item) in enumerate(adjs.items()):
             self.tbl_compact.setRowHeight(r, 32)
             self.tbl_compact.setItem(r, 0, _make_item(st_name, align=Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter))
-            self.tbl_compact.setItem(r, 1, _make_item(_summarize_adj_item(item), align=Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, fg="#1D4ED8"))
+            self.tbl_compact.setItem(r, 1, _make_item(_summarize_adj_item(item), align=Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, fg="#09090B"))
             btn_del = QPushButton("移除")
             btn_del.setObjectName("DangerBtn")
             btn_del.setStyleSheet("padding: 2px 8px; font-size: 11.5px;")
@@ -760,7 +761,7 @@ class ExportSuccessDialog(QDialog):
         il.addWidget(lbl_x)
         if png_path:
             lbl_p = QLabel(f"高清群发图：{os.path.basename(png_path)}")
-            lbl_p.setStyleSheet("color: #1D4ED8; font-weight: bold;")
+            lbl_p.setStyleSheet("color: #27272A; font-weight: bold;")
             il.addWidget(lbl_p)
         lbl_dir = QLabel(f"保存路径：{os.path.dirname(xlsx_path)}")
         lbl_dir.setStyleSheet("color: #64748B; font-size: 11.5px;")
@@ -940,13 +941,11 @@ class MainWindow(QMainWindow):
 
         brand = QWidget()
         bl = QHBoxLayout(brand)
-        bl.setContentsMargins(20, 0, 14, 10)
+        bl.setContentsMargins(18, 0, 14, 10)
         bl.setSpacing(11)
-        logo = QLabel()
-        icon_p = _resource_path("assets/app_icon.png")
-        if os.path.exists(icon_p):
-            logo.setPixmap(QPixmap(icon_p).scaled(36, 36, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
-        bl.addWidget(logo)
+        self.sidebar_bot = SpringBotAvatar(size_px=40, pointer_follow=True, interactive=True, dark_body=True, parent=brand)
+        self.sidebar_bot.setToolTip("点我互动 · 弹簧物理驱动状态角色")
+        bl.addWidget(self.sidebar_bot)
         bt = QVBoxLayout()
         bt.setSpacing(1)
         lt = QLabel("非油品日报助手")
@@ -973,7 +972,7 @@ class MainWindow(QMainWindow):
         foot_card = QFrame()
         foot_card.setObjectName("FootCard")
         foot_card.setStyleSheet(
-            "QFrame#FootCard { background-color: #F8FAFC; border: 1px solid #E5EAF2; border-radius: 10px; }"
+            "QFrame#FootCard { background-color: #FAFAFA; border: 1px solid #E4E4E7; border-radius: 10px; }"
         )
         fl = QVBoxLayout(foot_card)
         fl.setContentsMargins(12, 10, 12, 10)
@@ -1036,6 +1035,7 @@ class MainWindow(QMainWindow):
         lbl_d.setStyleSheet("color:#64748B; font-size:12px;")
         top_bar.addWidget(lbl_d)
         self.date_edit = QDateEdit()
+        self.date_edit.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.date_edit.setCalendarPopup(True)
         self.date_edit.setDisplayFormat("yyyy-MM-dd")
         self.date_edit.setDate(QDate(2026, 12, 13))
@@ -1044,7 +1044,7 @@ class MainWindow(QMainWindow):
 
         self.lbl_prog_badge = QLabel("月进度 41.9%")
         self.lbl_prog_badge.setStyleSheet(
-            "background-color: #EFF4FF; color: #1D4ED8; border: 1px solid #DBEAFE;"
+            "background-color: #F4F4F5; color: #09090B; border: 1px solid #E4E4E7;"
             "border-radius: 12px; padding: 4px 12px; font-weight: bold; font-size: 12px;"
         )
         top_bar.addWidget(self.lbl_prog_badge)
@@ -1090,16 +1090,15 @@ class MainWindow(QMainWindow):
         ic_lay.addLayout(chip_row)
         lay.addWidget(import_card)
 
-        # 4 张简洁商务白 KPI 卡（数字滚动 + 极细进度条 + 悬浮微抬）
+        # 4 张 Codex 极简纯白细描边 KPI 卡（黑曜石单色体系）
         kpi_row = QHBoxLayout()
         kpi_row.setSpacing(14)
         self.kpi_cards: Dict[str, AnimatedKpiCard] = {}
-        # 统一克制商务色系：主深蓝 + 沉稳青蓝 + 墨蓝，拒绝杀马特彩虹
         kpi_defs = [
-            ("base", "基础品类剔券完成", "#1D4ED8"),
-            ("profit", "券后毛利完成", "#0F766E"),
-            ("ton_oil", "全公司门零吨油销售额", "#2563EB"),
-            ("top1", "综合排名第一", "#1E3A8A"),
+            ("base", "基础品类剔券完成", "#09090B"),
+            ("profit", "券后毛利完成", "#27272A"),
+            ("ton_oil", "全公司门零吨油销售额", "#3F3F46"),
+            ("top1", "综合排名第一", "#18181B"),
         ]
         for key, title, color in kpi_defs:
             card = AnimatedKpiCard(title=title, accent_color=color)
@@ -1124,7 +1123,7 @@ class MainWindow(QMainWindow):
         self.lbl_paper_date = QLabel("")
         self.lbl_paper_date.setStyleSheet("color:#475569; font-size:12px;")
         self.lbl_paper_prog = QLabel("")
-        self.lbl_paper_prog.setStyleSheet("color:#1D4ED8; font-size:12px; font-weight:bold;")
+        self.lbl_paper_prog.setStyleSheet("color:#09090B; font-size:12px; font-weight:bold;")
         meta_row.addWidget(self.lbl_paper_date)
         meta_row.addStretch()
         meta_row.addWidget(self.lbl_paper_prog)
@@ -1228,9 +1227,9 @@ class MainWindow(QMainWindow):
         self.txt_briefing = QTextEdit()
         self.txt_briefing.setPlaceholderText("拖入或选择日报文件夹后，此处自动生成规范格式的进度文字通报...")
         self.txt_briefing.setStyleSheet(
-            "QTextEdit { background-color: #FFFFFF; border: 1px solid #CBD5E1; border-radius: 10px;"
-            "color: #0F172A; font-size: 14px; padding: 16px; line-height: 1.75; }"
-            "QTextEdit:focus { border: 1.5px solid #1D4ED8; }"
+            "QTextEdit { background-color: #FFFFFF; border: 1px solid #D4D4D8; border-radius: 10px;"
+            "color: #09090B; font-size: 14px; padding: 16px; line-height: 1.75; }"
+            "QTextEdit:focus { border: 1.5px solid #09090B; }"
         )
         bf_lay.addWidget(self.txt_briefing, 1)
         self.preview_tabs.addTab(tab_brief, "  文字通报生成  ")
@@ -1295,7 +1294,7 @@ class MainWindow(QMainWindow):
         hdr.addWidget(t)
         self.lbl_adj_month_pill = QLabel("")
         self.lbl_adj_month_pill.setStyleSheet(
-            "background-color: #EFF4FF; color: #1D4ED8; border: 1px solid #DBEAFE;"
+            "background-color: #F4F4F5; color: #09090B; border: 1px solid #E4E4E7;"
             "border-radius: 12px; padding: 3px 12px; font-size: 12px; font-weight: bold;"
         )
         hdr.addWidget(self.lbl_adj_month_pill)
@@ -1556,6 +1555,7 @@ class MainWindow(QMainWindow):
             else "正在后台重新解析已选数据源..."
         )
         self.drop_zone.start_loading(title)
+        self.sidebar_bot.set_state("thinking")
 
         cached_rules, _ = self.storage.get_coupon_rules_cache()
         self._worker = ParseWorker(
@@ -1646,6 +1646,7 @@ class MainWindow(QMainWindow):
         self.btn_regen_brief.setEnabled(True)
         self.btn_copy_brief_tab.setEnabled(True)
         self._set_step_state(3)
+        self.sidebar_bot.set_state("celebrate" if animate else "idle", duration_sec=2.0 if animate else 0.0)
         if not silent:
             self.toast.show_message(f"✓  已完成 {report_date.strftime('%Y年%m月%d日')} 全部 44 站与分县区排名核算")
 
@@ -1653,6 +1654,7 @@ class MainWindow(QMainWindow):
         silent = bool(self._load_ctx.get("silent", False))
         self._worker = None
         self.drop_zone.stop_loading(failed_msg=err_msg)
+        self.sidebar_bot.set_state("error", duration_sec=2.8)
         self._set_step_state(1)
         self.btn_hero_export.setEnabled(False)
         self.btn_export_dz_png.setEnabled(False)
@@ -1768,7 +1770,7 @@ class MainWindow(QMainWindow):
                 rk_n, rk_u, rk_r,
             ]
             for c, val in enumerate(vals):
-                fg = "#1D4ED8" if (c in (13, 15) and idx in (1, 2, 3)) else "#0F172A"
+                fg = "#09090B"
                 bold = is_tot or (c in (13, 15) and idx in (1, 2, 3))
                 self.tbl_summary.setItem(idx, c, _make_item(val, bold=bold, bg=bg, fg=fg))
 
@@ -1853,7 +1855,7 @@ class MainWindow(QMainWindow):
                 bold = False
                 cell_bg = bg
                 if c in (13, 15) and is_top3:
-                    fg = "#1D4ED8"
+                    fg = "#09090B"
                     bold = True
                 elif c == 7 and sr.base_capped:
                     fg = "#B45309"
@@ -1918,6 +1920,7 @@ class MainWindow(QMainWindow):
         if not txt:
             return
         QApplication.clipboard().setText(txt)
+        self.sidebar_bot.set_state("celebrate", duration_sec=1.5)
         self.toast.show_message("✓  文字通报已复制到剪贴板，可直接粘贴群发")
 
     def _render_station_preview(self) -> None:
