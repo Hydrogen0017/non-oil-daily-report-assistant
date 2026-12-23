@@ -73,6 +73,10 @@ def _resource_path(rel_path: str) -> str:
 
 
 CHECK_ICON_URL = _resource_path("assets/check_white.png").replace("\\", "/")
+CHEVRON_DOWN_URL = _resource_path("assets/chevron_down.png").replace("\\", "/")
+CHEVRON_DOWN_HOVER_URL = _resource_path("assets/chevron_down_hover.png").replace("\\", "/")
+CHEVRON_UP_URL = _resource_path("assets/chevron_up.png").replace("\\", "/")
+CHEVRON_UP_HOVER_URL = _resource_path("assets/chevron_up_hover.png").replace("\\", "/")
 
 EXECUTIVE_LIGHT_QSS = f"""
 * {{
@@ -192,6 +196,7 @@ QPushButton {{
     padding: 7px 15px;
     color: #18181B;
     font-weight: 500;
+    outline: none;
 }}
 QPushButton:hover {{
     background-color: #F4F4F5;
@@ -270,7 +275,7 @@ QPushButton.DistSegBtnActive {{
     font-weight: bold;
 }}
 
-/* 输入框与下拉框 */
+/* 输入框与下拉框（Codex 极简无棱角细线箭头） */
 QLineEdit, QComboBox, QDateEdit, QDoubleSpinBox {{
     background-color: #FFFFFF;
     border: 1px solid #D4D4D8;
@@ -278,6 +283,7 @@ QLineEdit, QComboBox, QDateEdit, QDoubleSpinBox {{
     padding: 5px 10px;
     color: #09090B;
     min-height: 22px;
+    outline: none;
 }}
 QLineEdit:hover, QComboBox:hover, QDateEdit:hover, QDoubleSpinBox:hover {{
     border-color: #A1A1AA;
@@ -285,12 +291,98 @@ QLineEdit:hover, QComboBox:hover, QDateEdit:hover, QDoubleSpinBox:hover {{
 QLineEdit:focus, QComboBox:focus, QDateEdit:focus, QDoubleSpinBox:focus {{
     border: 1.5px solid #09090B;
 }}
+QComboBox::drop-down, QDateEdit::drop-down {{
+    subcontrol-origin: border;
+    subcontrol-position: top right;
+    width: 28px;
+    border: none;
+    background: transparent;
+    border-top-right-radius: 8px;
+    border-bottom-right-radius: 8px;
+}}
+QComboBox::drop-down:hover, QDateEdit::drop-down:hover {{
+    background-color: #F4F4F5;
+}}
+QComboBox::down-arrow, QDateEdit::down-arrow {{
+    image: url({CHEVRON_DOWN_URL});
+    width: 12px;
+    height: 12px;
+}}
+QComboBox::down-arrow:hover, QDateEdit::down-arrow:hover,
+QComboBox::down-arrow:on, QDateEdit::down-arrow:on {{
+    image: url({CHEVRON_DOWN_HOVER_URL});
+}}
+QDoubleSpinBox::up-button {{
+    subcontrol-origin: border;
+    subcontrol-position: top right;
+    width: 24px;
+    border: none;
+    background: transparent;
+    border-top-right-radius: 8px;
+}}
+QDoubleSpinBox::down-button {{
+    subcontrol-origin: border;
+    subcontrol-position: bottom right;
+    width: 24px;
+    border: none;
+    background: transparent;
+    border-bottom-right-radius: 8px;
+}}
+QDoubleSpinBox::up-button:hover, QDoubleSpinBox::down-button:hover {{
+    background-color: #F4F4F5;
+}}
+QDoubleSpinBox::up-arrow {{
+    image: url({CHEVRON_UP_URL});
+    width: 10px;
+    height: 10px;
+}}
+QDoubleSpinBox::up-arrow:hover {{
+    image: url({CHEVRON_UP_HOVER_URL});
+}}
+QDoubleSpinBox::down-arrow {{
+    image: url({CHEVRON_DOWN_URL});
+    width: 10px;
+    height: 10px;
+}}
+QDoubleSpinBox::down-arrow:hover {{
+    image: url({CHEVRON_DOWN_HOVER_URL});
+}}
 QComboBox QAbstractItemView {{
     background-color: #FFFFFF;
     color: #09090B;
     border: 1px solid #D4D4D8;
+    border-radius: 8px;
+    padding: 4px;
+    outline: none;
     selection-background-color: #F4F4F5;
     selection-color: #09090B;
+}}
+QCalendarWidget QWidget {{
+    background-color: #FFFFFF;
+    color: #09090B;
+}}
+QCalendarWidget QWidget#qt_calendar_navigationbar {{
+    background-color: #FAFAFA;
+    border-bottom: 1px solid #E4E4E7;
+    padding: 4px;
+}}
+QCalendarWidget QToolButton {{
+    color: #09090B;
+    background-color: transparent;
+    border: none;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-weight: bold;
+}}
+QCalendarWidget QToolButton:hover {{
+    background-color: #F4F4F5;
+}}
+QCalendarWidget QAbstractItemView:enabled {{
+    background-color: #FFFFFF;
+    color: #18181B;
+    selection-background-color: #09090B;
+    selection-color: #FFFFFF;
+    outline: none;
 }}
 QCheckBox {{
     spacing: 8px;
@@ -469,13 +561,13 @@ class SimpleAdjustBar(QFrame):
         self.cmb_field = QComboBox()
         for label, code in self.FIELD_OPTIONS:
             self.cmb_field.addItem(label, code)
-        self.cmb_field.setMinimumWidth(122)
+        self.cmb_field.setMinimumWidth(136)
         row1.addWidget(self.cmb_field)
 
         self.cmb_dir = QComboBox()
         self.cmb_dir.addItem("+ 调增", "add")
         self.cmb_dir.addItem("- 调减", "sub")
-        self.cmb_dir.setFixedWidth(82)
+        self.cmb_dir.setFixedWidth(98)
         row1.addWidget(self.cmb_dir)
 
         self.sp_amt = QDoubleSpinBox()
