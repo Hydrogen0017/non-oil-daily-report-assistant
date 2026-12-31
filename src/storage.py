@@ -16,7 +16,13 @@ from typing import Any, Dict, List, Optional, Tuple
 import openpyxl
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
-from default_data import DEFAULT_MONTHLY_CONFIG, DEFAULT_STATIONS, DISTRICTS_ALL, DISTRICTS_CORE
+from default_data import (
+    DEFAULT_MONTHLY_CONFIG,
+    DEFAULT_MONTHLY_LEDGER,
+    DEFAULT_STATIONS,
+    DISTRICTS_ALL,
+    DISTRICTS_CORE,
+)
 
 
 def get_app_base_dir() -> Path:
@@ -39,9 +45,10 @@ class AppStorage:
 
     def _default_state(self) -> Dict[str, Any]:
         return {
-            "version": 1,
+            "version": 2,
             "stations": copy.deepcopy(DEFAULT_STATIONS),
             "monthly_config": copy.deepcopy(DEFAULT_MONTHLY_CONFIG),
+            "monthly_ledger": copy.deepcopy(DEFAULT_MONTHLY_LEDGER),
             # 手动调整：仅保留 active_month 当月；跨月自动归档到 adjustment_archive 并清空
             "active_adjustment_month": "2026-12",
             "manual_adjustments": {},  # station_name -> {sales_add, sales_sub, profit_add, profit_sub, retail_add, retail_sub, remark, updated_at}
@@ -73,6 +80,29 @@ class AppStorage:
                     for fld in ("short_name", "base_target", "profit_target", "prev_cum_target", "prev_cum_actual"):
                         if fld not in st:
                             st[fld] = ref.get(fld, "" if fld == "short_name" else 0.0)
+                            migrated = True
+                # Ensure monthly_ledger (1-12月县区与分站目标/完成台账) exists & covers all districts/stations
+                if not isinstance(base.get("monthly_ledger"), dict) or "districts" not in base["monthly_ledger"]:
+                    base["monthly_ledger"] = copy.deepcopy(DEFAULT_MONTHLY_LEDGER)
+                    migrated = True
+                else:
+                    ml = base["monthly_ledger"]
+                    ml.setdefault("year", DEFAULT_MONTHLY_LEDGER.get("year", 2026))
+                    ml_d = ml.setdefault("districts", {})
+                    for d in DISTRICTS_ALL:
+                        if d not in ml_d:
+                            ml_d[d] = copy.deepcopy(DEFAULT_MONTHLY_LEDGER["districts"].get(d, {}))
+                            migrated = True
+                    ml_s = ml.setdefault("stations", {})
+                    for st in base.get("stations", []):
+                        sn = st.get("name", "")
+                        if sn and sn not in ml_s:
+                            ml_s[sn] = copy.deepcopy(
+                                DEFAULT_MONTHLY_LEDGER["stations"].get(
+                                    sn,
+                                    {str(m): {"base_target": 0.0, "base_actual": 0.0, "profit_target": 0.0, "profit_actual": 0.0} for m in range(1, 13)},
+                                )
+                            )
                             migrated = True
                 self.data = base
                 if migrated:
@@ -112,6 +142,55 @@ class AppStorage:
     def update_monthly_config(self, cfg: Dict[str, Any]) -> None:
         self.data["monthly_config"] = cfg
         self.save()
+
+    # ---------- Monthly Ledger (1-12月目标与完成台账) ----------
+    @property
+    def monthly_ledger(self) -> Dict[str, Any]:
+        if "monthly_ledger" not in self.data:
+            self.data["monthly_ledger"] = copy.deepcopy(DEFAULT_MONTHLY_LEDGER)
+        return self.data["monthly_ledger"]
+
+    def update_monthly_ledger(self, ledger: Dict[str, Any]) -> None:
+        self.data["monthly_ledger"] = ledger
+        self.save()
+
+    def archive_report_to_ledger(self, result: Any) -> Tuple[int, int]:
+        """将当前已核算的日报（当月县区与44站目标及剔券完成额）归档写入对应月份的月度台账。"""
+        ledger = self.monthly_ledger
+        d = result.report_date
+        m_key = str(d.month)
+        ledger["year"] = d.year
+        ml_d = ledger.setdefault("districts", {})
+        ml_s = ledger.setdefault("stations", {})
+
+        d_cnt = 0
+        for dr in result.district_rows:
+            if dr.row_type == "total":
+                continue
+            unit_m = ml_d.setdefault(dr.unit, {})
+            unit_m[m_key] = {
+                "base_target": round(float(dr.base_target_wan or 0.0), 6),
+                "base_actual": round(float(dr.base_excl_wan or 0.0), 6),
+                "profit_target": round(float(dr.profit_target_wan or 0.0), 6),
+                "profit_actual": round(float(dr.profit_excl_wan or 0.0), 6),
+            }
+            d_cnt += 1
+
+        st_meta = {s["name"]: s for s in self.stations}
+        s_cnt = 0
+        for sr in result.station_rows:
+            meta = st_meta.get(sr.name, {})
+            st_m = ml_s.setdefault(sr.name, {})
+            st_m[m_key] = {
+                "base_target": round(float(meta.get("base_target", 0.0)), 6),
+                "base_actual": round(float(sr.sales_after_coupon / 10000.0), 6),
+                "profit_target": round(float(meta.get("profit_target", 0.0)), 6),
+                "profit_actual": round(float(sr.profit_after_coupon / 10000.0), 6),
+            }
+            s_cnt += 1
+
+        self.save()
+        return d_cnt, s_cnt
 
     # ---------- Manual Adjustments (Month-Scoped) ----------
     def check_and_rollover_month(self, report_month: str) -> Tuple[bool, Optional[str]]:
@@ -365,7 +444,182 @@ class AppStorage:
 
         wb.close()
         self.save()
-        return updated, unmatched
+        return updated
+
+    def export_monthly_ledger_template(self, output_path: str) -> None:
+        """导出 1-12 月县区与分站月度目标/完成台账 Excel 模板，便于批量维护年度历史数据。"""
+        wb = openpyxl.Workbook()
+        fill_hdr = PatternFill("solid", fgColor="BDD7EE")
+        font_hdr = Font(name="思源黑体", size=11, bold=True)
+        font_body = Font(name="思源黑体", size=10)
+        thin = Side(style="thin", color="BFBFBF")
+        border = Border(left=thin, right=thin, top=thin, bottom=thin)
+
+        ledger = self.monthly_ledger
+        year = int(ledger.get("year", 2026))
+
+        # Sheet 1: 县区月度台账
+        ws_d = wb.active
+        ws_d.title = "县区月度台账"
+        d_headers = ["年份", "月份(1-12)", "单位", "基础品类目标(万元)", "基础品类完成(万元)", "毛利目标(万元)", "毛利完成(万元)"]
+        ws_d.append(d_headers)
+        for c in range(1, len(d_headers) + 1):
+            cell = ws_d.cell(1, c)
+            cell.fill = fill_hdr
+            cell.font = font_hdr
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+            cell.border = border
+
+        r = 2
+        ml_d = ledger.get("districts", {})
+        for m in range(1, 13):
+            for u in DISTRICTS_ALL:
+                rec = ml_d.get(u, {}).get(str(m), {})
+                ws_d.cell(r, 1, year)
+                ws_d.cell(r, 2, m)
+                ws_d.cell(r, 3, u)
+                ws_d.cell(r, 4, float(rec.get("base_target", 0.0)))
+                ws_d.cell(r, 5, float(rec.get("base_actual", 0.0)))
+                ws_d.cell(r, 6, float(rec.get("profit_target", 0.0)))
+                ws_d.cell(r, 7, float(rec.get("profit_actual", 0.0)))
+                for c in range(1, 8):
+                    cell = ws_d.cell(r, c)
+                    cell.font = font_body
+                    cell.border = border
+                    if c >= 4:
+                        cell.number_format = "0.00"
+                    else:
+                        cell.alignment = Alignment(horizontal="center", vertical="center")
+                r += 1
+        for i, w in enumerate([10, 12, 16, 20, 20, 18, 18], 1):
+            ws_d.column_dimensions[openpyxl.utils.get_column_letter(i)].width = w
+
+        # Sheet 2: 分站月度台账
+        ws_s = wb.create_sheet("分站月度台账")
+        s_headers = ["年份", "月份(1-12)", "县区", "站点名称", "简称", "基础品类目标(万元)", "基础品类完成(万元)", "毛利目标(万元)", "毛利完成(万元)"]
+        ws_s.append(s_headers)
+        for c in range(1, len(s_headers) + 1):
+            cell = ws_s.cell(1, c)
+            cell.fill = fill_hdr
+            cell.font = font_hdr
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+            cell.border = border
+
+        r = 2
+        ml_s = ledger.get("stations", {})
+        for m in range(1, 13):
+            for st in self.stations:
+                sn = st["name"]
+                rec = ml_s.get(sn, {}).get(str(m), {})
+                ws_s.cell(r, 1, year)
+                ws_s.cell(r, 2, m)
+                ws_s.cell(r, 3, st.get("district", ""))
+                ws_s.cell(r, 4, sn)
+                ws_s.cell(r, 5, st.get("short_name", ""))
+                ws_s.cell(r, 6, float(rec.get("base_target", 0.0)))
+                ws_s.cell(r, 7, float(rec.get("base_actual", 0.0)))
+                ws_s.cell(r, 8, float(rec.get("profit_target", 0.0)))
+                ws_s.cell(r, 9, float(rec.get("profit_actual", 0.0)))
+                for c in range(1, 10):
+                    cell = ws_s.cell(r, c)
+                    cell.font = font_body
+                    cell.border = border
+                    if c >= 6:
+                        cell.number_format = "0.00"
+                    elif c != 4:
+                        cell.alignment = Alignment(horizontal="center", vertical="center")
+                r += 1
+        for i, w in enumerate([10, 12, 14, 30, 12, 20, 20, 18, 18], 1):
+            ws_s.column_dimensions[openpyxl.utils.get_column_letter(i)].width = w
+
+        wb.save(output_path)
+
+    def import_monthly_ledger_excel(self, file_path: str) -> Tuple[int, int]:
+        """从模板 Excel 批量导入县区及分站 1-12 月目标/完成台账，返回 (县区条数, 分站条数)。"""
+        wb = openpyxl.load_workbook(file_path, data_only=True)
+        ledger = self.monthly_ledger
+        ml_d = ledger.setdefault("districts", {})
+        ml_s = ledger.setdefault("stations", {})
+
+        def _find(headers: List[str], kws: List[str]) -> Optional[int]:
+            for kw in kws:
+                for i, h in enumerate(headers):
+                    if kw in h:
+                        return i
+            return None
+
+        d_updated = 0
+        s_updated = 0
+        by_short = {str(s.get("short_name", "")).strip(): s["name"] for s in self.stations if s.get("short_name")}
+        by_name = {s["name"]: s["name"] for s in self.stations}
+
+        for sname in wb.sheetnames:
+            ws = wb[sname]
+            headers = [str(ws.cell(1, c).value or "").strip() for c in range(1, ws.max_column + 1)]
+            c_m = _find(headers, ["月份"])
+            c_bt = _find(headers, ["基础品类目标", "基础目标", "营业额目标"])
+            c_ba = _find(headers, ["基础品类完成", "基础完成", "营业额完成", "基础实际"])
+            c_pt = _find(headers, ["毛利目标"])
+            c_pa = _find(headers, ["毛利完成", "毛利实际"])
+            c_st = _find(headers, ["站点名称", "站名"])
+            c_sh = _find(headers, ["简称"])
+            c_u = _find(headers, ["单位", "县区", "片区"])
+            c_y = _find(headers, ["年份"])
+
+            if c_m is None:
+                continue
+
+            is_station_sheet = (c_st is not None) or ("分站" in sname)
+            for row in ws.iter_rows(min_row=2, values_only=True):
+                if c_m >= len(row) or row[c_m] is None:
+                    continue
+                try:
+                    m_int = int(float(str(row[c_m]).replace("月", "").strip()))
+                except Exception:
+                    continue
+                if not (1 <= m_int <= 12):
+                    continue
+                if c_y is not None and c_y < len(row) and row[c_y]:
+                    try:
+                        ledger["year"] = int(float(row[c_y]))
+                    except Exception:
+                        pass
+
+                m_key = str(m_int)
+                if is_station_sheet:
+                    raw_n = str(row[c_st] or "").strip() if (c_st is not None and c_st < len(row)) else ""
+                    raw_sh = str(row[c_sh] or "").strip() if (c_sh is not None and c_sh < len(row)) else ""
+                    target_st = by_name.get(raw_n) or by_short.get(raw_sh) or by_short.get(raw_n)
+                    if not target_st:
+                        continue
+                    rec = ml_s.setdefault(target_st, {}).setdefault(m_key, {"base_target": 0.0, "base_actual": 0.0, "profit_target": 0.0, "profit_actual": 0.0})
+                    if c_bt is not None and c_bt < len(row) and row[c_bt] is not None:
+                        rec["base_target"] = round(_to_float(row[c_bt]), 6)
+                    if c_ba is not None and c_ba < len(row) and row[c_ba] is not None:
+                        rec["base_actual"] = round(_to_float(row[c_ba]), 6)
+                    if c_pt is not None and c_pt < len(row) and row[c_pt] is not None:
+                        rec["profit_target"] = round(_to_float(row[c_pt]), 6)
+                    if c_pa is not None and c_pa < len(row) and row[c_pa] is not None:
+                        rec["profit_actual"] = round(_to_float(row[c_pa]), 6)
+                    s_updated += 1
+                elif c_u is not None and c_u < len(row):
+                    u_name = str(row[c_u] or "").strip()
+                    if u_name not in DISTRICTS_ALL:
+                        continue
+                    rec = ml_d.setdefault(u_name, {}).setdefault(m_key, {"base_target": 0.0, "base_actual": 0.0, "profit_target": 0.0, "profit_actual": 0.0})
+                    if c_bt is not None and c_bt < len(row) and row[c_bt] is not None:
+                        rec["base_target"] = round(_to_float(row[c_bt]), 6)
+                    if c_ba is not None and c_ba < len(row) and row[c_ba] is not None:
+                        rec["base_actual"] = round(_to_float(row[c_ba]), 6)
+                    if c_pt is not None and c_pt < len(row) and row[c_pt] is not None:
+                        rec["profit_target"] = round(_to_float(row[c_pt]), 6)
+                    if c_pa is not None and c_pa < len(row) and row[c_pa] is not None:
+                        rec["profit_actual"] = round(_to_float(row[c_pa]), 6)
+                    d_updated += 1
+
+        wb.close()
+        self.save()
+        return d_updated, s_updated, unmatched
 
     def export_monthly_targets_template(self, output_path: str) -> None:
         wb = openpyxl.Workbook()
@@ -457,6 +711,181 @@ class AppStorage:
         wb.close()
         self.save()
         return updated
+
+    def export_monthly_ledger_template(self, output_path: str) -> None:
+        """导出 1-12 月县区与分站月度目标/完成台账 Excel 模板，便于批量维护年度历史数据。"""
+        wb = openpyxl.Workbook()
+        fill_hdr = PatternFill("solid", fgColor="BDD7EE")
+        font_hdr = Font(name="思源黑体", size=11, bold=True)
+        font_body = Font(name="思源黑体", size=10)
+        thin = Side(style="thin", color="BFBFBF")
+        border = Border(left=thin, right=thin, top=thin, bottom=thin)
+
+        ledger = self.monthly_ledger
+        year = int(ledger.get("year", 2026))
+
+        # Sheet 1: 县区月度台账
+        ws_d = wb.active
+        ws_d.title = "县区月度台账"
+        d_headers = ["年份", "月份(1-12)", "单位", "基础品类目标(万元)", "基础品类完成(万元)", "毛利目标(万元)", "毛利完成(万元)"]
+        ws_d.append(d_headers)
+        for c in range(1, len(d_headers) + 1):
+            cell = ws_d.cell(1, c)
+            cell.fill = fill_hdr
+            cell.font = font_hdr
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+            cell.border = border
+
+        r = 2
+        ml_d = ledger.get("districts", {})
+        for m in range(1, 13):
+            for u in DISTRICTS_ALL:
+                rec = ml_d.get(u, {}).get(str(m), {})
+                ws_d.cell(r, 1, year)
+                ws_d.cell(r, 2, m)
+                ws_d.cell(r, 3, u)
+                ws_d.cell(r, 4, float(rec.get("base_target", 0.0)))
+                ws_d.cell(r, 5, float(rec.get("base_actual", 0.0)))
+                ws_d.cell(r, 6, float(rec.get("profit_target", 0.0)))
+                ws_d.cell(r, 7, float(rec.get("profit_actual", 0.0)))
+                for c in range(1, 8):
+                    cell = ws_d.cell(r, c)
+                    cell.font = font_body
+                    cell.border = border
+                    if c >= 4:
+                        cell.number_format = "0.00"
+                    else:
+                        cell.alignment = Alignment(horizontal="center", vertical="center")
+                r += 1
+        for i, w in enumerate([10, 12, 16, 20, 20, 18, 18], 1):
+            ws_d.column_dimensions[openpyxl.utils.get_column_letter(i)].width = w
+
+        # Sheet 2: 分站月度台账
+        ws_s = wb.create_sheet("分站月度台账")
+        s_headers = ["年份", "月份(1-12)", "县区", "站点名称", "简称", "基础品类目标(万元)", "基础品类完成(万元)", "毛利目标(万元)", "毛利完成(万元)"]
+        ws_s.append(s_headers)
+        for c in range(1, len(s_headers) + 1):
+            cell = ws_s.cell(1, c)
+            cell.fill = fill_hdr
+            cell.font = font_hdr
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+            cell.border = border
+
+        r = 2
+        ml_s = ledger.get("stations", {})
+        for m in range(1, 13):
+            for st in self.stations:
+                sn = st["name"]
+                rec = ml_s.get(sn, {}).get(str(m), {})
+                ws_s.cell(r, 1, year)
+                ws_s.cell(r, 2, m)
+                ws_s.cell(r, 3, st.get("district", ""))
+                ws_s.cell(r, 4, sn)
+                ws_s.cell(r, 5, st.get("short_name", ""))
+                ws_s.cell(r, 6, float(rec.get("base_target", 0.0)))
+                ws_s.cell(r, 7, float(rec.get("base_actual", 0.0)))
+                ws_s.cell(r, 8, float(rec.get("profit_target", 0.0)))
+                ws_s.cell(r, 9, float(rec.get("profit_actual", 0.0)))
+                for c in range(1, 10):
+                    cell = ws_s.cell(r, c)
+                    cell.font = font_body
+                    cell.border = border
+                    if c >= 6:
+                        cell.number_format = "0.00"
+                    elif c != 4:
+                        cell.alignment = Alignment(horizontal="center", vertical="center")
+                r += 1
+        for i, w in enumerate([10, 12, 14, 30, 12, 20, 20, 18, 18], 1):
+            ws_s.column_dimensions[openpyxl.utils.get_column_letter(i)].width = w
+
+        wb.save(output_path)
+
+    def import_monthly_ledger_excel(self, file_path: str) -> Tuple[int, int]:
+        """从模板 Excel 批量导入县区及分站 1-12 月目标/完成台账，返回 (县区条数, 分站条数)。"""
+        wb = openpyxl.load_workbook(file_path, data_only=True)
+        ledger = self.monthly_ledger
+        ml_d = ledger.setdefault("districts", {})
+        ml_s = ledger.setdefault("stations", {})
+
+        def _find(headers: List[str], kws: List[str]) -> Optional[int]:
+            for kw in kws:
+                for i, h in enumerate(headers):
+                    if kw in h:
+                        return i
+            return None
+
+        d_updated = 0
+        s_updated = 0
+        by_short = {str(s.get("short_name", "")).strip(): s["name"] for s in self.stations if s.get("short_name")}
+        by_name = {s["name"]: s["name"] for s in self.stations}
+
+        for sname in wb.sheetnames:
+            ws = wb[sname]
+            headers = [str(ws.cell(1, c).value or "").strip() for c in range(1, ws.max_column + 1)]
+            c_m = _find(headers, ["月份"])
+            c_bt = _find(headers, ["基础品类目标", "基础目标", "营业额目标"])
+            c_ba = _find(headers, ["基础品类完成", "基础完成", "营业额完成", "基础实际"])
+            c_pt = _find(headers, ["毛利目标"])
+            c_pa = _find(headers, ["毛利完成", "毛利实际"])
+            c_st = _find(headers, ["站点名称", "站名"])
+            c_sh = _find(headers, ["简称"])
+            c_u = _find(headers, ["单位", "县区", "片区"])
+            c_y = _find(headers, ["年份"])
+
+            if c_m is None:
+                continue
+
+            is_station_sheet = (c_st is not None) or ("分站" in sname)
+            for row in ws.iter_rows(min_row=2, values_only=True):
+                if c_m >= len(row) or row[c_m] is None:
+                    continue
+                try:
+                    m_int = int(float(str(row[c_m]).replace("月", "").strip()))
+                except Exception:
+                    continue
+                if not (1 <= m_int <= 12):
+                    continue
+                if c_y is not None and c_y < len(row) and row[c_y]:
+                    try:
+                        ledger["year"] = int(float(row[c_y]))
+                    except Exception:
+                        pass
+
+                m_key = str(m_int)
+                if is_station_sheet:
+                    raw_n = str(row[c_st] or "").strip() if (c_st is not None and c_st < len(row)) else ""
+                    raw_sh = str(row[c_sh] or "").strip() if (c_sh is not None and c_sh < len(row)) else ""
+                    target_st = by_name.get(raw_n) or by_short.get(raw_sh) or by_short.get(raw_n)
+                    if not target_st:
+                        continue
+                    rec = ml_s.setdefault(target_st, {}).setdefault(m_key, {"base_target": 0.0, "base_actual": 0.0, "profit_target": 0.0, "profit_actual": 0.0})
+                    if c_bt is not None and c_bt < len(row) and row[c_bt] is not None:
+                        rec["base_target"] = round(_to_float(row[c_bt]), 6)
+                    if c_ba is not None and c_ba < len(row) and row[c_ba] is not None:
+                        rec["base_actual"] = round(_to_float(row[c_ba]), 6)
+                    if c_pt is not None and c_pt < len(row) and row[c_pt] is not None:
+                        rec["profit_target"] = round(_to_float(row[c_pt]), 6)
+                    if c_pa is not None and c_pa < len(row) and row[c_pa] is not None:
+                        rec["profit_actual"] = round(_to_float(row[c_pa]), 6)
+                    s_updated += 1
+                elif c_u is not None and c_u < len(row):
+                    u_name = str(row[c_u] or "").strip()
+                    if u_name not in DISTRICTS_ALL:
+                        continue
+                    rec = ml_d.setdefault(u_name, {}).setdefault(m_key, {"base_target": 0.0, "base_actual": 0.0, "profit_target": 0.0, "profit_actual": 0.0})
+                    if c_bt is not None and c_bt < len(row) and row[c_bt] is not None:
+                        rec["base_target"] = round(_to_float(row[c_bt]), 6)
+                    if c_ba is not None and c_ba < len(row) and row[c_ba] is not None:
+                        rec["base_actual"] = round(_to_float(row[c_ba]), 6)
+                    if c_pt is not None and c_pt < len(row) and row[c_pt] is not None:
+                        rec["profit_target"] = round(_to_float(row[c_pt]), 6)
+                    if c_pa is not None and c_pa < len(row) and row[c_pa] is not None:
+                        rec["profit_actual"] = round(_to_float(row[c_pa]), 6)
+                    d_updated += 1
+
+        wb.close()
+        self.save()
+        return d_updated, s_updated
 
 
 def _to_float(val: Any) -> float:

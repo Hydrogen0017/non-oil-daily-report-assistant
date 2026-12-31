@@ -40,15 +40,17 @@ from PySide6.QtWidgets import (
 from calculator import (
     ParsedSourceData,
     ReportResult,
+    TargetCompletionResult,
     auto_discover_files,
     compute_report,
+    compute_target_completion,
     generate_daily_briefing_text,
     infer_report_date_from_folder,
     parse_all_sources,
 )
 from default_data import DISTRICTS_ALL
-from excel_exporter import export_report_excel
-from image_exporter import export_district_ranking_png, export_report_png
+from excel_exporter import export_report_excel, export_target_completion_excel
+from image_exporter import export_district_ranking_png, export_report_png, export_target_completion_png
 from storage import AppStorage
 from ui_effects import (
     AnimatedDropZone,
@@ -272,6 +274,29 @@ QPushButton.DistSegBtnActive {{
     padding: 5px 15px;
     color: #FFFFFF;
     font-size: 12.5px;
+    font-weight: bold;
+}}
+QPushButton.MonthChip {{
+    background-color: #FFFFFF;
+    border: 1px solid #E4E4E7;
+    border-radius: 13px;
+    padding: 3px 10px;
+    color: #52525B;
+    font-size: 12px;
+    font-weight: 500;
+}}
+QPushButton.MonthChip:hover {{
+    background-color: #F4F4F5;
+    border-color: #A1A1AA;
+    color: #09090B;
+}}
+QPushButton.MonthChipActive {{
+    background-color: #09090B;
+    border: 1px solid #09090B;
+    border-radius: 13px;
+    padding: 3px 10px;
+    color: #FFFFFF;
+    font-size: 12px;
     font-weight: bold;
 }}
 
@@ -984,6 +1009,11 @@ class MainWindow(QMainWindow):
         self._active_daozhan_district: str = "城东片区"
         self.parsed_data: Optional[ParsedSourceData] = None
         self.current_result: Optional[ReportResult] = None
+        self.current_tc_result: Optional[TargetCompletionResult] = None
+        self._tc_mode: str = "ytd"
+        self._tc_custom_months: set = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}
+        self._tc_mode_btns: Dict[str, QPushButton] = {}
+        self._tc_month_btns: Dict[int, QPushButton] = {}
         self._worker: Optional[ParseWorker] = None
         self._load_ctx: Dict[str, Any] = {"silent": False, "animate": True}
 
@@ -1001,6 +1031,7 @@ class MainWindow(QMainWindow):
         self._load_stations_to_ui()
         self._refresh_adjust_page()
         self._update_date_badge()
+        self._refresh_target_completion_page(animate=False)
 
         # 若上次目录存在，待窗口渲染后异步加载恢复（零启动卡顿，展示进度条）
         last_folder = self.storage.data.get("last_folder", "")
@@ -1051,6 +1082,7 @@ class MainWindow(QMainWindow):
 
         self.nav_list = SlidingNavList([
             ("◉", "日报工作台"),
+            ("◎", "目标完成导出"),
             ("✎", "当月手动调整"),
             ("⚙", "月初参数与字典"),
         ])
@@ -1083,6 +1115,7 @@ class MainWindow(QMainWindow):
         # ---- 右侧带淡入过渡动画的内容区 ----
         self.stack = AnimatedStackedWidget()
         self.stack.addWidget(self._build_page_workbench())
+        self.stack.addWidget(self._build_page_target_completion())
         self.stack.addWidget(self._build_page_adjustments())
         self.stack.addWidget(self._build_page_settings())
         main_lay.addWidget(self.stack, 1)
@@ -1090,8 +1123,10 @@ class MainWindow(QMainWindow):
     def _on_nav_changed(self, idx: int) -> None:
         self.stack.set_current_animated(idx)
         if idx == 1:
-            self._refresh_adjust_page()
+            self._refresh_target_completion_page(animate=True)
         elif idx == 2:
+            self._refresh_adjust_page()
+        elif idx == 3:
             self._load_monthly_config_to_ui()
             self._load_stations_to_ui()
 
@@ -1372,7 +1407,236 @@ class MainWindow(QMainWindow):
         return page
 
     # ============================================================
-    # Page 2: 当月手动调整
+    # Page 2: 目标完成情况导出（当月 / 累月 / 年度 / 自定义选月）
+    # ============================================================
+    def _build_page_target_completion(self) -> QWidget:
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(24, 18, 24, 18)
+        lay.setSpacing(12)
+
+        hdr = QHBoxLayout()
+        hdr.setSpacing(10)
+        t = QLabel("目标完成情况导出")
+        t.setStyleSheet("font-size: 18px; font-weight: bold; color: #09090B;")
+        hdr.addWidget(t)
+
+        self.lbl_tc_period_pill = QLabel("")
+        self.lbl_tc_period_pill.setStyleSheet(
+            "background-color: #F4F4F5; color: #09090B; border: 1px solid #E4E4E7;"
+            "border-radius: 12px; padding: 3px 12px; font-size: 12px; font-weight: bold;"
+        )
+        hdr.addWidget(self.lbl_tc_period_pill)
+        hdr.addStretch()
+
+        self.btn_tc_archive = QPushButton("归档当前月数据")
+        self.btn_tc_archive.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_tc_archive.setToolTip("将日报工作台当前已计算的当月数据写入本地月度台账，供跨月累计/年度统计永久保留")
+        self.btn_tc_archive.setEnabled(False)
+        self.btn_tc_archive.clicked.connect(self._on_tc_archive_current)
+        hdr.addWidget(self.btn_tc_archive)
+
+        self.btn_tc_png = QPushButton("导出高清图 (.png)")
+        self.btn_tc_png.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_tc_png.clicked.connect(self._on_tc_export_png)
+        hdr.addWidget(self.btn_tc_png)
+
+        self.btn_tc_excel = ShimmerButton("导出目标完成 Excel  →")
+        self.btn_tc_excel.setObjectName("HeroBtn")
+        self.btn_tc_excel.setMinimumHeight(36)
+        self.btn_tc_excel.clicked.connect(self._on_tc_export_excel)
+        hdr.addWidget(self.btn_tc_excel)
+        lay.addLayout(hdr)
+
+        mode_card = QFrame()
+        mode_card.setProperty("class", "CleanCard")
+        mc_lay = QVBoxLayout(mode_card)
+        mc_lay.setContentsMargins(16, 12, 16, 12)
+        mc_lay.setSpacing(10)
+
+        m_row = QHBoxLayout()
+        m_row.setSpacing(8)
+        for code, label in [
+            ("current_month", "当月目标完成"),
+            ("ytd", "累月目标完成"),
+            ("annual", "年度目标完成"),
+            ("custom", "自定义选月"),
+        ]:
+            b = QPushButton(label)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setProperty("class", "DistSegBtnActive" if code == self._tc_mode else "DistSegBtn")
+            b.clicked.connect(lambda checked=False, c=code: self._on_tc_mode_changed(c))
+            m_row.addWidget(b)
+            self._tc_mode_btns[code] = b
+
+        m_row.addStretch()
+        self.lbl_tc_live_hint = QLabel("")
+        self.lbl_tc_live_hint.setStyleSheet("color: #71717A; font-size: 12px;")
+        m_row.addWidget(self.lbl_tc_live_hint)
+        mc_lay.addLayout(m_row)
+
+        self.tc_custom_bar = QWidget()
+        cb_lay = QHBoxLayout(self.tc_custom_bar)
+        cb_lay.setContentsMargins(0, 2, 0, 0)
+        cb_lay.setSpacing(6)
+
+        lbl_cm = QLabel("勾选月份：")
+        lbl_cm.setStyleSheet("color: #52525B; font-size: 12px; font-weight: bold;")
+        cb_lay.addWidget(lbl_cm)
+
+        for m in range(1, 13):
+            mb = QPushButton(f"{m}月")
+            mb.setCursor(Qt.CursorShape.PointingHandCursor)
+            mb.setProperty("class", "MonthChipActive" if m in self._tc_custom_months else "MonthChip")
+            mb.clicked.connect(lambda checked=False, mm=m: self._on_tc_toggle_month(mm))
+            cb_lay.addWidget(mb)
+            self._tc_month_btns[m] = mb
+
+        cb_lay.addStretch()
+        for p_lbl, p_ms in [
+            ("一季度", [1, 2, 3]),
+            ("二季度", [4, 5, 6]),
+            ("三季度", [7, 8, 9]),
+            ("四季度", [10, 11, 12]),
+            ("上半年", [1, 2, 3, 4, 5, 6]),
+            ("下半年", [7, 8, 9, 10, 11, 12]),
+            ("全选", list(range(1, 13))),
+        ]:
+            pb = QPushButton(p_lbl)
+            pb.setCursor(Qt.CursorShape.PointingHandCursor)
+            pb.setStyleSheet("padding: 3px 8px; font-size: 11.5px; border-radius: 6px;")
+            pb.clicked.connect(lambda checked=False, ms=p_ms: self._on_tc_preset_months(ms))
+            cb_lay.addWidget(pb)
+
+        self.tc_custom_bar.setVisible(self._tc_mode == "custom")
+        mc_lay.addWidget(self.tc_custom_bar)
+        lay.addWidget(mode_card)
+
+        kpi_row = QHBoxLayout()
+        kpi_row.setSpacing(12)
+        self.tc_kpi_cards: Dict[str, AnimatedKpiCard] = {}
+        for key, title, col in [
+            ("base", "基础品类完成", "#09090B"),
+            ("profit", "毛利完成", "#27272A"),
+            ("base_diff", "基础超欠额 / 进度", "#3F3F46"),
+            ("profit_diff", "毛利超欠额 / 进度", "#18181B"),
+        ]:
+            card = AnimatedKpiCard(title=title, accent_color=col)
+            kpi_row.addWidget(card)
+            self.tc_kpi_cards[key] = card
+        lay.addLayout(kpi_row)
+
+        self.tc_tabs = QTabWidget()
+
+        tab_d = QWidget()
+        td_lay = QVBoxLayout(tab_d)
+        td_lay.setContentsMargins(16, 12, 16, 12)
+        td_lay.setSpacing(6)
+        self.lbl_tc_table_title = QLabel("")
+        self.lbl_tc_table_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.lbl_tc_table_title.setStyleSheet("color:#09090B; font-size:15px; font-weight:bold;")
+        td_lay.addWidget(self.lbl_tc_table_title)
+
+        self.tbl_tc_dist = QTableWidget()
+        self.tbl_tc_dist.setObjectName("PaperTable")
+        self.tbl_tc_dist.setColumnCount(13)
+        self.tbl_tc_dist.setHorizontalHeaderLabels([
+            "序号", "单位",
+            "基础目标\n(万)", "基础完成\n(万)", "基础\n完成率", "基础超欠\n(万)", "基础\n超欠进度",
+            "毛利目标\n(万)", "毛利完成\n(万)", "毛利\n完成率", "毛利超欠\n(万)", "毛利\n超欠进度", "毛利率",
+        ])
+        self.tbl_tc_dist.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.tbl_tc_dist.verticalHeader().setVisible(False)
+        self.tbl_tc_dist.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        for fc in (0, 1):
+            self.tbl_tc_dist.horizontalHeader().setSectionResizeMode(fc, QHeaderView.ResizeMode.ResizeToContents)
+        td_lay.addWidget(self.tbl_tc_dist, 1)
+        self.tc_tabs.addTab(tab_d, "  片区目标完成  ")
+
+        tab_s = QWidget()
+        ts_lay = QVBoxLayout(tab_s)
+        ts_lay.setContentsMargins(14, 10, 14, 12)
+        ts_lay.setSpacing(8)
+        sf_row = QHBoxLayout()
+        self.cmb_tc_st_dist = QComboBox()
+        self.cmb_tc_st_dist.addItems(["全部片区"] + DISTRICTS_ALL)
+        self.cmb_tc_st_dist.currentTextChanged.connect(self._render_tc_station_table)
+        self.ed_tc_st_search = QLineEdit()
+        self.ed_tc_st_search.setPlaceholderText("搜索站点名称或简称...")
+        self.ed_tc_st_search.setMaximumWidth(240)
+        self.ed_tc_st_search.textChanged.connect(self._render_tc_station_table)
+        sf_row.addWidget(self.cmb_tc_st_dist)
+        sf_row.addWidget(self.ed_tc_st_search)
+        sf_row.addStretch()
+        ts_lay.addLayout(sf_row)
+
+        self.tbl_tc_st = QTableWidget()
+        self.tbl_tc_st.setObjectName("PaperTable")
+        self.tbl_tc_st.setColumnCount(14)
+        self.tbl_tc_st.setHorizontalHeaderLabels([
+            "序号", "片区", "站点名称",
+            "基础目标\n(万)", "基础完成\n(万)", "基础\n完成率", "基础超欠\n(万)", "基础\n超欠进度",
+            "毛利目标\n(万)", "毛利完成\n(万)", "毛利\n完成率", "毛利超欠\n(万)", "毛利\n超欠进度", "毛利率",
+        ])
+        self.tbl_tc_st.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.tbl_tc_st.verticalHeader().setVisible(False)
+        self.tbl_tc_st.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        for fc in (0, 1, 2):
+            self.tbl_tc_st.horizontalHeader().setSectionResizeMode(fc, QHeaderView.ResizeMode.ResizeToContents)
+        ts_lay.addWidget(self.tbl_tc_st, 1)
+        self.tc_tabs.addTab(tab_s, "  分站目标完成(44站)  ")
+
+        tab_l = QWidget()
+        tl_lay = QVBoxLayout(tab_l)
+        tl_lay.setContentsMargins(14, 10, 14, 12)
+        tl_lay.setSpacing(8)
+        lb_row = QHBoxLayout()
+        lb_row.setSpacing(8)
+        lb_row.addWidget(QLabel("维护月份："))
+        self.cmb_ledger_month = QComboBox()
+        for m in range(1, 13):
+            self.cmb_ledger_month.addItem(f"{m}月", m)
+        self.cmb_ledger_month.setCurrentIndex(11)
+        self.cmb_ledger_month.currentIndexChanged.connect(self._load_ledger_editor_table)
+        lb_row.addWidget(self.cmb_ledger_month)
+
+        self.cmb_ledger_scope = QComboBox()
+        self.cmb_ledger_scope.addItem("片区月度台账", "districts")
+        self.cmb_ledger_scope.addItem("分站月度台账 (44站)", "stations")
+        self.cmb_ledger_scope.currentIndexChanged.connect(self._load_ledger_editor_table)
+        lb_row.addWidget(self.cmb_ledger_scope)
+
+        btn_imp_ld = QPushButton("从 Excel 批量导入")
+        btn_imp_ld.clicked.connect(self._on_import_monthly_ledger)
+        btn_tpl_ld = QPushButton("下载 1-12月台账模板")
+        btn_tpl_ld.clicked.connect(self._on_export_monthly_ledger_template)
+        btn_save_ld = ShimmerButton("保存本页月度台账")
+        btn_save_ld.setObjectName("PrimaryBtn")
+        btn_save_ld.clicked.connect(self._on_save_ledger_editor)
+        lb_row.addWidget(btn_imp_ld)
+        lb_row.addWidget(btn_tpl_ld)
+        lb_row.addStretch()
+        lb_row.addWidget(btn_save_ld)
+        tl_lay.addLayout(lb_row)
+
+        self.tbl_ledger_edit = QTableWidget()
+        self.tbl_ledger_edit.setColumnCount(6)
+        self.tbl_ledger_edit.setHorizontalHeaderLabels([
+            "归属", "单位 / 站点名称", "基础品类目标(万)", "基础品类完成(万)", "毛利目标(万)", "毛利完成(万)"
+        ])
+        self.tbl_ledger_edit.verticalHeader().setVisible(False)
+        self.tbl_ledger_edit.setAlternatingRowColors(True)
+        self.tbl_ledger_edit.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        self.tbl_ledger_edit.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        tl_lay.addWidget(self.tbl_ledger_edit, 1)
+        self.tc_tabs.addTab(tab_l, "  月度台账维护(1-12月)  ")
+
+        lay.addWidget(self.tc_tabs, 1)
+        self._load_ledger_editor_table()
+        return page
+
+    # ============================================================
+    # Page 3: 当月手动调整
     # ============================================================
     def _build_page_adjustments(self) -> QWidget:
         page = QWidget()
@@ -1788,6 +2052,7 @@ class MainWindow(QMainWindow):
         self._render_briefing(preserve_requirement=True)
         self._render_station_preview()
         self._render_log()
+        self._refresh_target_completion_page(animate=False)
 
     def _render_kpis(self, animate: bool = True) -> None:
         res = self.current_result
@@ -2334,4 +2599,309 @@ class MainWindow(QMainWindow):
         self.storage.set_stations(new_list)
         self._refresh_adjust_page()
         self._load_monthly_config_to_ui()
+        self._refresh_target_completion_page(animate=False)
         self.toast.show_message(f"✓  站点字典已保存（共 {len(new_list)} 个站点）")
+
+    # ============================================================
+    # 多周期目标完成情况（当月 / 累月 / 年度 / 自定义选月）交互逻辑
+    # ============================================================
+    def _on_tc_mode_changed(self, mode: str) -> None:
+        self._tc_mode = mode
+        for code, btn in self._tc_mode_btns.items():
+            btn.setProperty("class", "DistSegBtnActive" if code == mode else "DistSegBtn")
+            btn.style().unpolish(btn)
+            btn.style().polish(btn)
+        self.tc_custom_bar.setVisible(mode == "custom")
+        self._refresh_target_completion_page(animate=True)
+
+    def _on_tc_toggle_month(self, month: int) -> None:
+        if month in self._tc_custom_months:
+            if len(self._tc_custom_months) <= 1:
+                self.toast.show_message("至少需要保留 1 个月份")
+                return
+            self._tc_custom_months.remove(month)
+        else:
+            self._tc_custom_months.add(month)
+        self._sync_tc_month_chips()
+        self._refresh_target_completion_page(animate=True)
+
+    def _on_tc_preset_months(self, months: List[int]) -> None:
+        self._tc_custom_months = set(months)
+        self._sync_tc_month_chips()
+        self._refresh_target_completion_page(animate=True)
+
+    def _sync_tc_month_chips(self) -> None:
+        for m, btn in self._tc_month_btns.items():
+            btn.setProperty("class", "MonthChipActive" if m in self._tc_custom_months else "MonthChip")
+            btn.style().unpolish(btn)
+            btn.style().polish(btn)
+
+    def _refresh_target_completion_page(self, animate: bool = True) -> None:
+        if not hasattr(self, "tbl_tc_dist"):
+            return
+        d = self._get_report_date()
+        self.btn_tc_archive.setEnabled(self.current_result is not None)
+        tc = compute_target_completion(
+            mode=self._tc_mode,
+            report_date=d,
+            monthly_ledger=self.storage.monthly_ledger,
+            stations=self.storage.stations,
+            live_result=self.current_result,
+            custom_months=sorted(self._tc_custom_months),
+        )
+        self.current_tc_result = tc
+        self.lbl_tc_period_pill.setText(f"{tc.period_label} · 时间进度 {tc.time_progress*100:.1f}%")
+        if tc.used_live_month:
+            self.lbl_tc_live_hint.setText(f"● {tc.used_live_month}月已实时联动日报工作台数据")
+        else:
+            self.lbl_tc_live_hint.setText("○ 当前使用本地 1-12 月台账（加载日报目录后自动联动当月实时数据）")
+
+        self.lbl_tc_table_title.setText(f"非油品{tc.mode_title} · {tc.period_label}")
+
+        tot = tc.district_rows[0]
+        self.tc_kpi_cards["base"].set_metric_number(
+            target_value=tot.base_actual_wan,
+            formatter=lambda v: f"{v:.1f} 万",
+            badge_text=f"完成 {_fmt_pct(tot.base_rate)}" if tot.base_rate is not None else "",
+            progress_ratio=tot.base_rate or 0.0,
+            sub_text=f"目标 {tot.base_target_wan:.1f} 万 · 时间进度 {tc.time_progress*100:.1f}%",
+            animate=animate,
+        )
+        self.tc_kpi_cards["profit"].set_metric_number(
+            target_value=tot.profit_actual_wan,
+            formatter=lambda v: f"{v:.1f} 万",
+            badge_text=f"完成 {_fmt_pct(tot.profit_rate)}" if tot.profit_rate is not None else "",
+            progress_ratio=tot.profit_rate or 0.0,
+            sub_text=f"目标 {tot.profit_target_wan:.1f} 万 · 毛利率 {_fmt_pct(tot.gross_margin)}",
+            animate=animate,
+        )
+        bd = tot.base_diff_wan or 0.0
+        bp = (tot.base_prog_diff or 0.0) * 100.0
+        self.tc_kpi_cards["base_diff"].set_metric_text(
+            text=f"{bd:+.1f} 万",
+            badge_text=f"超欠 {bp:+.1f}%",
+            progress_ratio=min(1.0, max(0.0, tot.base_rate or 0.0)),
+            sub_text="实际完成 − 区间目标计划",
+            animate=animate,
+        )
+        pd = tot.profit_diff_wan or 0.0
+        pp = (tot.profit_prog_diff or 0.0) * 100.0
+        self.tc_kpi_cards["profit_diff"].set_metric_text(
+            text=f"{pd:+.1f} 万",
+            badge_text=f"超欠 {pp:+.1f}%",
+            progress_ratio=min(1.0, max(0.0, tot.profit_rate or 0.0)),
+            sub_text="毛利完成 − 区间毛利目标",
+            animate=animate,
+        )
+
+        self.tbl_tc_dist.setRowCount(len(tc.district_rows))
+        for idx, r_obj in enumerate(tc.district_rows):
+            is_tot = (r_obj.row_type == "total")
+            bg = "#E8F1FA" if is_tot else "#FFFFFF"
+            self.tbl_tc_dist.setRowHeight(idx, 33)
+            vals = [
+                r_obj.seq_label, r_obj.unit,
+                _fmt_num(r_obj.base_target_wan) if r_obj.base_target_wan > 0 else "",
+                _fmt_num(r_obj.base_actual_wan),
+                _fmt_pct(r_obj.base_rate),
+                f"{r_obj.base_diff_wan:+.1f}" if r_obj.base_diff_wan is not None else "",
+                f"{r_obj.base_prog_diff*100:+.1f}%" if r_obj.base_prog_diff is not None else "",
+                _fmt_num(r_obj.profit_target_wan) if r_obj.profit_target_wan > 0 else "",
+                _fmt_num(r_obj.profit_actual_wan),
+                _fmt_pct(r_obj.profit_rate),
+                f"{r_obj.profit_diff_wan:+.1f}" if r_obj.profit_diff_wan is not None else "",
+                f"{r_obj.profit_prog_diff*100:+.1f}%" if r_obj.profit_prog_diff is not None else "",
+                _fmt_pct(r_obj.gross_margin),
+            ]
+            for c, val in enumerate(vals):
+                fg = "#B91C1C" if (not is_tot and c in (5, 6, 10, 11) and val.startswith("-")) else "#09090B"
+                self.tbl_tc_dist.setItem(idx, c, _make_item(val, bold=is_tot, bg=bg, fg=fg))
+
+        self._render_tc_station_table()
+
+    def _render_tc_station_table(self) -> None:
+        tc = self.current_tc_result
+        if not tc:
+            return
+        df = self.cmb_tc_st_dist.currentText()
+        kw = self.ed_tc_st_search.text().strip().lower()
+        rows = [
+            r for r in tc.station_rows
+            if (df == "全部片区" or r.district == df)
+            and (not kw or kw in r.unit.lower() or kw in r.short_name.lower())
+        ]
+        t_bt = sum(x.base_target_wan for x in rows)
+        t_ba = sum(x.base_actual_wan for x in rows)
+        t_pt = sum(x.profit_target_wan for x in rows)
+        t_pa = sum(x.profit_actual_wan for x in rows)
+        t_br = (t_ba / t_bt) if t_bt > 1e-9 else None
+        t_pr = (t_pa / t_pt) if t_pt > 1e-9 else None
+        t_gm = (t_pa / t_ba) if abs(t_ba) > 1e-9 else None
+
+        self.tbl_tc_st.setRowCount(1 + len(rows))
+        self.tbl_tc_st.setRowHeight(0, 33)
+        tot_vals = [
+            "合计", df if df != "全部片区" else "全公司", f"共 {len(rows)} 站",
+            _fmt_num(t_bt) if t_bt > 0 else "", _fmt_num(t_ba), _fmt_pct(t_br),
+            f"{t_ba - t_bt:+.1f}" if t_bt > 0 else "", f"{(t_br - tc.time_progress)*100:+.1f}%" if t_br is not None else "",
+            _fmt_num(t_pt) if t_pt > 0 else "", _fmt_num(t_pa), _fmt_pct(t_pr),
+            f"{t_pa - t_pt:+.1f}" if t_pt > 0 else "", f"{(t_pr - tc.time_progress)*100:+.1f}%" if t_pr is not None else "",
+            _fmt_pct(t_gm),
+        ]
+        for c, val in enumerate(tot_vals):
+            self.tbl_tc_st.setItem(0, c, _make_item(val, bold=True, bg="#E8F1FA", fg="#09090B"))
+
+        for idx, r_obj in enumerate(rows, 1):
+            self.tbl_tc_st.setRowHeight(idx, 30)
+            bg = "#FFFFFF" if idx % 2 == 1 else "#FAFAFA"
+            vals = [
+                r_obj.seq_label, r_obj.district, r_obj.short_name or r_obj.unit,
+                _fmt_num(r_obj.base_target_wan) if r_obj.base_target_wan > 0 else "",
+                _fmt_num(r_obj.base_actual_wan),
+                _fmt_pct(r_obj.base_rate),
+                f"{r_obj.base_diff_wan:+.1f}" if r_obj.base_diff_wan is not None else "",
+                f"{r_obj.base_prog_diff*100:+.1f}%" if r_obj.base_prog_diff is not None else "",
+                _fmt_num(r_obj.profit_target_wan) if r_obj.profit_target_wan > 0 else "",
+                _fmt_num(r_obj.profit_actual_wan),
+                _fmt_pct(r_obj.profit_rate),
+                f"{r_obj.profit_diff_wan:+.1f}" if r_obj.profit_diff_wan is not None else "",
+                f"{r_obj.profit_prog_diff*100:+.1f}%" if r_obj.profit_prog_diff is not None else "",
+                _fmt_pct(r_obj.gross_margin),
+            ]
+            for c, val in enumerate(vals):
+                fg = "#B91C1C" if (c in (6, 7, 11, 12) and val.startswith("-")) else "#09090B"
+                it = _make_item(val, bg=bg, fg=fg)
+                if c == 2:
+                    it.setToolTip(r_obj.unit)
+                self.tbl_tc_st.setItem(idx, c, it)
+
+    def _on_tc_archive_current(self) -> None:
+        if not self.current_result:
+            return
+        d = self.current_result.report_date
+        d_cnt, s_cnt = self.storage.archive_report_to_ledger(self.current_result)
+        self._load_ledger_editor_table()
+        self._refresh_target_completion_page(animate=False)
+        self.sidebar_bot.set_state("celebrate", duration_sec=1.6)
+        self.toast.show_message(f"✓  已将 {d.year}年{d.month}月 数据归档至月度台账（{d_cnt} 个单位 · {s_cnt} 座站点）")
+
+    def _on_tc_export_excel(self) -> None:
+        tc = self.current_tc_result
+        if not tc:
+            return
+        default_dir = self.storage.data.get("last_export_dir") or self.storage.data.get("last_folder") or str(Path.home())
+        default_name = f"目标完成情况_{tc.file_tag}.xlsx"
+        out_path, _ = QFileDialog.getSaveFileName(
+            self, "导出目标完成情况 Excel", os.path.join(default_dir, default_name), "Excel 工作簿 (*.xlsx)"
+        )
+        if not out_path:
+            return
+        try:
+            export_target_completion_excel(tc, out_path)
+            self.storage.data["last_export_dir"] = os.path.dirname(out_path)
+            self.storage.save()
+            self.sidebar_bot.set_state("celebrate", duration_sec=1.8)
+            self.toast.show_message(f"✓  已导出《{os.path.basename(out_path)}》（含片区汇总、44站明细与月度底稿）")
+            os.startfile(os.path.dirname(out_path))
+        except Exception as exc:
+            QMessageBox.critical(self, "导出失败", f"保存失败（请确认文件未被 Excel 占用）：\n{exc}")
+
+    def _on_tc_export_png(self) -> None:
+        tc = self.current_tc_result
+        if not tc:
+            return
+        default_dir = self.storage.data.get("last_export_dir") or self.storage.data.get("last_folder") or str(Path.home())
+        default_name = f"目标完成情况_{tc.file_tag}.png"
+        out_path, _ = QFileDialog.getSaveFileName(
+            self, "导出目标完成情况高清图", os.path.join(default_dir, default_name), "PNG 图片 (*.png)"
+        )
+        if not out_path:
+            return
+        try:
+            export_target_completion_png(tc, out_path)
+            self.storage.data["last_export_dir"] = os.path.dirname(out_path)
+            self.storage.save()
+            self.sidebar_bot.set_state("celebrate", duration_sec=1.6)
+            self.toast.show_message(f"✓  已导出《{os.path.basename(out_path)}》高清群发图")
+        except Exception as exc:
+            QMessageBox.critical(self, "导出失败", str(exc))
+
+    def _load_ledger_editor_table(self) -> None:
+        if not hasattr(self, "tbl_ledger_edit"):
+            return
+        m_key = str(self.cmb_ledger_month.currentData() or 12)
+        scope = self.cmb_ledger_scope.currentData() or "districts"
+        ledger = self.storage.monthly_ledger
+
+        if scope == "districts":
+            ml_d = ledger.get("districts", {})
+            self.tbl_ledger_edit.setRowCount(len(DISTRICTS_ALL))
+            for r, u in enumerate(DISTRICTS_ALL):
+                rec = ml_d.get(u, {}).get(m_key, {})
+                it0 = _make_item("片区/单位", bg="#FAFAFA", fg="#71717A")
+                it0.setFlags(it0.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                it1 = _make_item(u, bold=True, bg="#FAFAFA", fg="#09090B")
+                it1.setFlags(it1.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                self.tbl_ledger_edit.setItem(r, 0, it0)
+                self.tbl_ledger_edit.setItem(r, 1, it1)
+                for c, k in [(2, "base_target"), (3, "base_actual"), (4, "profit_target"), (5, "profit_actual")]:
+                    v = float(rec.get(k, 0.0))
+                    self.tbl_ledger_edit.setItem(r, c, _make_item(f"{v:.4f}".rstrip("0").rstrip(".") if v != 0 else "0"))
+        else:
+            ml_s = ledger.get("stations", {})
+            sts = self.storage.stations
+            self.tbl_ledger_edit.setRowCount(len(sts))
+            for r, st in enumerate(sts):
+                sn = st["name"]
+                rec = ml_s.get(sn, {}).get(m_key, {})
+                it0 = _make_item(st.get("district", ""), bg="#FAFAFA", fg="#52525B")
+                it0.setFlags(it0.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                it1 = _make_item(sn, align=Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, bg="#FAFAFA", fg="#09090B")
+                it1.setFlags(it1.flags() & ~Qt.ItemFlag.ItemIsEditable)
+                self.tbl_ledger_edit.setItem(r, 0, it0)
+                self.tbl_ledger_edit.setItem(r, 1, it1)
+                for c, k in [(2, "base_target"), (3, "base_actual"), (4, "profit_target"), (5, "profit_actual")]:
+                    v = float(rec.get(k, 0.0))
+                    self.tbl_ledger_edit.setItem(r, c, _make_item(f"{v:.4f}".rstrip("0").rstrip(".") if v != 0 else "0"))
+
+    def _on_save_ledger_editor(self) -> None:
+        m_key = str(self.cmb_ledger_month.currentData() or 12)
+        scope = self.cmb_ledger_scope.currentData() or "districts"
+        ledger = self.storage.monthly_ledger
+        target_dict = ledger.setdefault(scope, {})
+        try:
+            for r in range(self.tbl_ledger_edit.rowCount()):
+                key_name = self.tbl_ledger_edit.item(r, 1).text().strip()
+                bt = float(self.tbl_ledger_edit.item(r, 2).text() or 0)
+                ba = float(self.tbl_ledger_edit.item(r, 3).text() or 0)
+                pt = float(self.tbl_ledger_edit.item(r, 4).text() or 0)
+                pa = float(self.tbl_ledger_edit.item(r, 5).text() or 0)
+                target_dict.setdefault(key_name, {})[m_key] = {
+                    "base_target": round(bt, 6),
+                    "base_actual": round(ba, 6),
+                    "profit_target": round(pt, 6),
+                    "profit_actual": round(pa, 6),
+                }
+        except ValueError:
+            QMessageBox.warning(self, "格式错误", "请确保台账数值列均为有效数字。")
+            return
+        self.storage.update_monthly_ledger(ledger)
+        self._refresh_target_completion_page(animate=True)
+        self.toast.show_message(f"✓  {m_key}月台账数据已保存并实时重算")
+
+    def _on_export_monthly_ledger_template(self) -> None:
+        out, _ = QFileDialog.getSaveFileName(self, "保存 1-12 月台账模板", "月度目标与完成台账模板.xlsx", "Excel (*.xlsx)")
+        if out:
+            self.storage.export_monthly_ledger_template(out)
+            self.toast.show_message("✓  1-12 月台账模板已保存")
+
+    def _on_import_monthly_ledger(self) -> None:
+        fp, _ = QFileDialog.getOpenFileName(self, "选择月度台账 Excel", "", "Excel (*.xlsx *.xlsm)")
+        if fp:
+            try:
+                dn, sn = self.storage.import_monthly_ledger_excel(fp)
+                self._load_ledger_editor_table()
+                self._refresh_target_completion_page(animate=True)
+                self.toast.show_message(f"✓  已批量导入月度台账（片区 {dn} 条 · 分站 {sn} 条）")
+            except Exception as exc:
+                QMessageBox.critical(self, "导入失败", str(exc))

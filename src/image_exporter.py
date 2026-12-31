@@ -9,7 +9,7 @@ from typing import List, Optional, Tuple
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen
 
-from calculator import ReportResult
+from calculator import ReportResult, TargetCompletionResult
 
 FONT_NAME = "思源黑体"
 
@@ -353,6 +353,153 @@ def export_district_ranking_png(result: ReportResult, district_name: str, output
         for ci, txt in enumerate(vals):
             is_top3 = sr.rank <= 3 and ci in (13, 15)
             draw_cell(ci, ci + 1, cur_y, row_h, txt, fill_white, bold=is_top3, text_color="#1B4F9C" if is_top3 else "#111827")
+        cur_y += row_h
+
+    painter.setPen(QPen(QColor("#5B84B1"), 1.6))
+    painter.drawRect(QRectF(pad_x, y, table_w, table_h))
+    painter.end()
+    img.save(output_path, "PNG")
+
+
+def export_target_completion_png(tc: TargetCompletionResult, output_path: str) -> None:
+    """导出多周期《目标完成情况（片区汇总）》2× 高清 PNG 群发图片。"""
+    scale = 2
+    pad_x = 34
+    pad_y = 26
+
+    col_widths = [58, 120, 112, 112, 92, 102, 102, 112, 112, 92, 102, 102, 90]
+    table_w = sum(col_widths)
+    img_w = table_w + pad_x * 2
+
+    title_h = 52
+    meta_h = 36
+    rule_h = 28
+    hdr1_h = 36
+    hdr2_h = 52
+    row_h = 40
+    table_h = hdr1_h + hdr2_h + row_h * len(tc.district_rows)
+    img_h = pad_y * 2 + title_h + meta_h + rule_h + table_h + 12
+
+    img = QImage(img_w * scale, img_h * scale, QImage.Format.Format_ARGB32)
+    img.fill(QColor("#FFFFFF"))
+
+    painter = QPainter(img)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+    painter.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
+    painter.scale(scale, scale)
+
+    y = pad_y
+    f_title = QFont(FONT_NAME, 20)
+    f_title.setBold(True)
+    painter.setFont(f_title)
+    painter.setPen(QColor("#111827"))
+    painter.drawText(
+        QRectF(pad_x, y, table_w, title_h),
+        Qt.AlignmentFlag.AlignCenter,
+        f"非油品{tc.mode_title}",
+    )
+    y += title_h
+
+    f_meta = QFont(FONT_NAME, 14)
+    f_meta.setBold(True)
+    painter.setFont(f_meta)
+    painter.setPen(QColor("#0F172A"))
+    painter.drawText(
+        QRectF(pad_x, y, table_w * 0.60, meta_h),
+        Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+        f"统计周期：{tc.period_label}",
+    )
+    f_prog = QFont(FONT_NAME, 12)
+    f_prog.setBold(True)
+    painter.setFont(f_prog)
+    painter.setPen(QColor("#1B4F9C"))
+    painter.drawText(
+        QRectF(pad_x + table_w * 0.60, y, table_w * 0.40, meta_h),
+        Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
+        f"时间进度：{tc.time_progress * 100:.1f}%      单位：万元",
+    )
+    y += meta_h
+
+    f_rule = QFont(FONT_NAME, 10)
+    f_rule.setBold(True)
+    painter.setFont(f_rule)
+    painter.setPen(QColor("#374151"))
+    live_note = f"（{tc.used_live_month}月已实时联动当前日报数据）" if tc.used_live_month else "（均取自月度历史台账）"
+    painter.drawText(
+        QRectF(pad_x, y, table_w, rule_h),
+        Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+        f"口径：剔除非非互促赠券净额{live_note}   |   超欠额＝完成－目标；超欠进度＝完成率－时间进度",
+    )
+    y += rule_h + 4
+
+    col_x = [pad_x]
+    for w in col_widths:
+        col_x.append(col_x[-1] + w)
+
+    pen_grid = QPen(QColor("#8EA9DB"), 1.0)
+    fill_hdr = QColor("#BDD7EE")
+    fill_tot = QColor("#E8F1FA")
+    fill_white = QColor("#FFFFFF")
+
+    def draw_cell(c1: int, c2: int, top: float, height: float, text: str, bg: QColor, bold: bool = False, font_pt: float = 10.5, text_color: str = "#111827") -> None:
+        rect = QRectF(col_x[c1], top, col_x[c2] - col_x[c1], height)
+        painter.fillRect(rect, bg)
+        painter.setPen(pen_grid)
+        painter.drawRect(rect)
+        f = QFont(FONT_NAME)
+        f.setPointSizeF(font_pt)
+        f.setBold(bold)
+        painter.setFont(f)
+        painter.setPen(QColor(text_color))
+        painter.drawText(rect.adjusted(3, 2, -3, -2), Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, text)
+
+    h_both = hdr1_h + hdr2_h
+    draw_cell(0, 1, y, h_both, "序号", fill_hdr, bold=True)
+    draw_cell(1, 2, y, h_both, "单位", fill_hdr, bold=True)
+    draw_cell(2, 7, y, hdr1_h, "基础品类完成情况", fill_hdr, bold=True)
+    draw_cell(7, 13, y, hdr1_h, "毛利完成情况", fill_hdr, bold=True)
+
+    y2 = y + hdr1_h
+    sub_hdrs = [
+        "目标计划\n(万元)", "实际完成\n(万元)", "完成率", "超欠额\n(万元)", "超欠进度",
+        "目标计划\n(万元)", "实际完成\n(万元)", "完成率", "超欠额\n(万元)", "超欠进度", "毛利率",
+    ]
+    for ci, txt in enumerate(sub_hdrs, 2):
+        draw_cell(ci, ci + 1, y2, hdr2_h, txt, fill_hdr, bold=True, font_pt=9.5)
+
+    def _fmt_snum(v: Optional[float]) -> str:
+        return "" if v is None else f"{v:+.1f}"
+
+    def _fmt_spct(v: Optional[float]) -> str:
+        return "" if v is None else f"{v * 100:+.1f}%"
+
+    cur_y = y + h_both
+    for r_obj in tc.district_rows:
+        is_tot = (r_obj.row_type == "total")
+        bg = fill_tot if is_tot else fill_white
+        if is_tot:
+            draw_cell(0, 2, cur_y, row_h, "合计", bg, bold=True)
+        else:
+            draw_cell(0, 1, cur_y, row_h, r_obj.seq_label, bg, bold=False)
+            draw_cell(1, 2, cur_y, row_h, r_obj.unit, bg, bold=False)
+
+        vals = [
+            _fmt_num(r_obj.base_target_wan) if r_obj.base_target_wan > 0 else "",
+            _fmt_num(r_obj.base_actual_wan),
+            _fmt_pct(r_obj.base_rate),
+            _fmt_snum(r_obj.base_diff_wan),
+            _fmt_spct(r_obj.base_prog_diff),
+            _fmt_num(r_obj.profit_target_wan) if r_obj.profit_target_wan > 0 else "",
+            _fmt_num(r_obj.profit_actual_wan),
+            _fmt_pct(r_obj.profit_rate),
+            _fmt_snum(r_obj.profit_diff_wan),
+            _fmt_spct(r_obj.profit_prog_diff),
+            _fmt_pct(r_obj.gross_margin),
+        ]
+        for idx_v, txt in enumerate(vals):
+            ci = 2 + idx_v
+            is_neg = (not is_tot) and txt.startswith("-")
+            draw_cell(ci, ci + 1, cur_y, row_h, txt, bg, bold=is_tot, text_color="#B91C1C" if is_neg else "#111827")
         cur_y += row_h
 
     painter.setPen(QPen(QColor("#5B84B1"), 1.6))

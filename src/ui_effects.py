@@ -988,7 +988,7 @@ class SlidingNavList(QWidget):
         self._anim.valueChanged.connect(self._on_pill_y)
 
     def _target_y(self, idx: int) -> float:
-        return idx * (self._item_h + self._gap)
+        return float(idx * (self._item_h + self._gap))
 
     def _on_pill_y(self, v: float) -> None:
         self._pill_y = float(v)

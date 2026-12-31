@@ -190,3 +190,60 @@ DEFAULT_MONTHLY_CONFIG = {
         },
     },
 }
+
+def _build_demo_monthly_ledger():
+    """构建脱敏演示版 1-12 月片区及 44 站月度目标与历史实际台账（1-11月历史模拟数据，12月联动实时报表）。"""
+    # 各月季节权重（1-12月）
+    month_w = [1.05, 0.78, 0.62, 0.54, 0.82, 0.70, 0.68, 0.72, 1.18, 0.88, 0.72, 1.00]
+    actual_factors = [0.84, 0.78, 0.94, 1.12, 0.98, 0.65, 1.08, 0.96, 0.92, 0.88, 0.91, 0.0]
+
+    districts = {}
+    for d in DISTRICTS_ALL:
+        dc = DEFAULT_MONTHLY_CONFIG["districts"].get(d, {})
+        bt12 = float(dc.get("base_target", 0.0))
+        pt12 = float(dc.get("profit_target", 0.0))
+        d_map = {}
+        for m in range(1, 13):
+            w = month_w[m - 1]
+            af = actual_factors[m - 1]
+            bt = round(bt12 * w, 2) if m < 12 else round(bt12, 2)
+            pt = round(pt12 * w, 2) if m < 12 else round(pt12, 2)
+            if d in ("市本部", "商客"):
+                ba = round((12.5 if d == "市本部" else 0.65) * w, 2) if m < 12 else 0.0
+                pa = round(ba * 0.19, 2) if m < 12 else 0.0
+            else:
+                ba = round(bt * af, 2) if m < 12 else 0.0
+                pa = round(pt * (af * 0.88), 2) if m < 12 else 0.0
+            d_map[str(m)] = {
+                "base_target": bt,
+                "base_actual": ba,
+                "profit_target": pt,
+                "profit_actual": pa,
+            }
+        districts[d] = d_map
+
+    stations = {}
+    for idx, st in enumerate(DEFAULT_STATIONS):
+        bt12 = float(st.get("base_target", 0.0))
+        pt12 = float(st.get("profit_target", 0.0))
+        st_bias = 0.88 + ((idx * 7) % 11) * 0.032
+        s_map = {}
+        for m in range(1, 13):
+            w = month_w[m - 1]
+            af = actual_factors[m - 1]
+            bt = round(bt12 * w, 2) if m < 12 else round(bt12, 2)
+            pt = round(pt12 * w, 2) if m < 12 else round(pt12, 2)
+            ba = round(bt * af * st_bias, 2) if (m < 12 and bt > 0) else 0.0
+            pa = round(pt * af * st_bias * 0.90, 2) if (m < 12 and pt > 0) else 0.0
+            s_map[str(m)] = {
+                "base_target": bt,
+                "base_actual": ba,
+                "profit_target": pt,
+                "profit_actual": pa,
+            }
+        stations[st["name"]] = s_map
+
+    return {"year": 2026, "districts": districts, "stations": stations}
+
+
+DEFAULT_MONTHLY_LEDGER = _build_demo_monthly_ledger()

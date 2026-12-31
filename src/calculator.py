@@ -1077,3 +1077,289 @@ def generate_daily_briefing_text(result: ReportResult, work_requirement: str = "
     parts.append(line4)
     return "\n".join(parts)
 
+
+@dataclass
+class TargetCompletionRow:
+    """多周期目标完成情况单行（用于片区汇总与44站明细）。"""
+
+    row_type: str  # "total" | "district" | "hq" | "shangke" | "station"
+    seq_label: str
+    unit: str
+    district: str = ""
+    short_name: str = ""
+    base_target_wan: float = 0.0
+    base_actual_wan: float = 0.0
+    base_rate: Optional[float] = None
+    base_diff_wan: Optional[float] = None
+    base_prog_diff: Optional[float] = None
+    profit_target_wan: float = 0.0
+    profit_actual_wan: float = 0.0
+    profit_rate: Optional[float] = None
+    profit_diff_wan: Optional[float] = None
+    profit_prog_diff: Optional[float] = None
+    gross_margin: Optional[float] = None
+    monthly_breakdown: Dict[int, Dict[str, float]] = field(default_factory=dict)
+
+
+@dataclass
+class TargetCompletionResult:
+    """多周期目标完成情况汇总结果（支持当月 / 累月 / 年度 / 自定义选月）。"""
+
+    mode: str  # "current_month" | "ytd" | "annual" | "custom"
+    mode_title: str
+    period_label: str
+    file_tag: str
+    year: int
+    report_date: datetime.date
+    selected_months: List[int]
+    time_progress: float
+    used_live_month: Optional[int]
+    district_rows: List[TargetCompletionRow]
+    station_rows: List[TargetCompletionRow]
+
+
+def _format_months_cn(months: List[int]) -> str:
+    ms = sorted(set(months))
+    if not ms:
+        return ""
+    if len(ms) == 1:
+        return f"{ms[0]}月"
+    if ms == list(range(ms[0], ms[-1] + 1)):
+        return f"{ms[0]}-{ms[-1]}月"
+    return "、".join(f"{m}月" for m in ms)
+
+
+def _calc_period_time_progress(year: int, report_date: datetime.date, months: List[int]) -> float:
+    total_days = sum(calendar.monthrange(year, m)[1] for m in months)
+    if total_days <= 0:
+        return 0.0
+    if report_date.year > year:
+        return 1.0
+    if report_date.year < year:
+        return 0.0
+    elapsed = 0
+    for m in months:
+        dm = calendar.monthrange(year, m)[1]
+        if m < report_date.month:
+            elapsed += dm
+        elif m == report_date.month:
+            elapsed += min(report_date.day, dm)
+    return elapsed / total_days
+
+
+def compute_target_completion(
+    mode: str,
+    report_date: datetime.date,
+    monthly_ledger: Dict[str, Any],
+    stations: List[Dict[str, Any]],
+    live_result: Optional[ReportResult] = None,
+    custom_months: Optional[List[int]] = None,
+) -> TargetCompletionResult:
+    """
+    计算多周期目标完成情况（基础品类 + 毛利双指标，含片区汇总与分站明细）：
+    - mode == "current_month": 当月目标完成
+    - mode == "ytd": 累月目标完成（1月至报表当月）
+    - mode == "annual": 年度目标完成（1-12月全年目标 vs 截至当前完成）
+    - mode == "custom": 自定义选取月份目标完成
+    若 live_result 已加载，报表当月数据自动实时联动当前已计算结果（含养车卡、扣券与手动调整）。
+    """
+    year = int(monthly_ledger.get("year", report_date.year))
+    if mode == "current_month":
+        selected_months = [report_date.month]
+        mode_title = "当月目标完成情况"
+        period_label = f"{report_date.year}年{report_date.month}月（1-{report_date.day}日）"
+        file_tag = f"当月_{report_date.year}-{report_date.month:02d}{report_date.day:02d}"
+    elif mode == "ytd":
+        selected_months = list(range(1, report_date.month + 1))
+        mode_title = "累月目标完成情况"
+        period_label = f"{report_date.year}年1-{report_date.month}月累计（截至{report_date.month}月{report_date.day}日）"
+        file_tag = f"累月_1-{report_date.month}月_{report_date.year}-{report_date.month:02d}{report_date.day:02d}"
+    elif mode == "annual":
+        selected_months = list(range(1, 13))
+        mode_title = "年度目标完成情况"
+        period_label = f"{year}年度（1-12月全年目标 · 截至{report_date.month}月{report_date.day}日）"
+        file_tag = f"年度_{year}年_{report_date.month:02d}{report_date.day:02d}"
+    else:
+        ms = sorted({int(m) for m in (custom_months or []) if 1 <= int(m) <= 12})
+        if not ms:
+            ms = [report_date.month]
+        selected_months = ms
+        m_txt = _format_months_cn(ms)
+        mode_title = "自定义月份目标完成情况"
+        period_label = f"{year}年{m_txt}（自定义所选月份）"
+        file_tag = f"自定义_{m_txt.replace('、', '_')}"
+
+    time_progress = _calc_period_time_progress(year, report_date, selected_months)
+
+    live_month: Optional[int] = None
+    live_dist_map: Dict[str, Dict[str, float]] = {}
+    live_st_map: Dict[str, Dict[str, float]] = {}
+    if live_result is not None and live_result.report_date.month in selected_months:
+        live_month = live_result.report_date.month
+        for dr in live_result.district_rows:
+            if dr.row_type == "total":
+                continue
+            live_dist_map[dr.unit] = {
+                "base_target": float(dr.base_target_wan or 0.0),
+                "base_actual": float(dr.base_excl_wan or 0.0),
+                "profit_target": float(dr.profit_target_wan or 0.0),
+                "profit_actual": float(dr.profit_excl_wan or 0.0),
+            }
+        st_meta = {s["name"]: s for s in stations}
+        for sr in live_result.station_rows:
+            meta = st_meta.get(sr.name, {})
+            live_st_map[sr.name] = {
+                "base_target": float(meta.get("base_target", 0.0)),
+                "base_actual": float(sr.sales_after_coupon / 10000.0),
+                "profit_target": float(meta.get("profit_target", 0.0)),
+                "profit_actual": float(sr.profit_after_coupon / 10000.0),
+            }
+
+    def _build_row(
+        row_type: str,
+        seq_label: str,
+        unit: str,
+        monthly_src: Dict[str, Any],
+        live_override: Optional[Dict[str, float]],
+        district: str = "",
+        short_name: str = "",
+        has_target: bool = True,
+    ) -> TargetCompletionRow:
+        breakdown: Dict[int, Dict[str, float]] = {}
+        bt_sum = ba_sum = pt_sum = pa_sum = 0.0
+        for m in selected_months:
+            if live_month is not None and m == live_month and live_override is not None:
+                rec = live_override
+            else:
+                raw = monthly_src.get(str(m), {})
+                rec = {
+                    "base_target": _to_float(raw.get("base_target", 0.0)),
+                    "base_actual": _to_float(raw.get("base_actual", 0.0)),
+                    "profit_target": _to_float(raw.get("profit_target", 0.0)),
+                    "profit_actual": _to_float(raw.get("profit_actual", 0.0)),
+                }
+            breakdown[m] = dict(rec)
+            bt_sum += rec["base_target"]
+            ba_sum += rec["base_actual"]
+            pt_sum += rec["profit_target"]
+            pa_sum += rec["profit_actual"]
+
+        b_rate = (ba_sum / bt_sum) if (has_target and bt_sum > 1e-9) else None
+        b_diff = (ba_sum - bt_sum) if (has_target and bt_sum > 1e-9) else None
+        b_pdiff = (b_rate - time_progress) if b_rate is not None else None
+
+        p_rate = (pa_sum / pt_sum) if (has_target and pt_sum > 1e-9) else None
+        p_diff = (pa_sum - pt_sum) if (has_target and pt_sum > 1e-9) else None
+        p_pdiff = (p_rate - time_progress) if p_rate is not None else None
+        gm = (pa_sum / ba_sum) if abs(ba_sum) > 1e-9 else None
+
+        return TargetCompletionRow(
+            row_type=row_type,
+            seq_label=seq_label,
+            unit=unit,
+            district=district,
+            short_name=short_name,
+            base_target_wan=bt_sum,
+            base_actual_wan=ba_sum,
+            base_rate=b_rate,
+            base_diff_wan=b_diff,
+            base_prog_diff=b_pdiff,
+            profit_target_wan=pt_sum,
+            profit_actual_wan=pa_sum,
+            profit_rate=p_rate,
+            profit_diff_wan=p_diff,
+            profit_prog_diff=p_pdiff,
+            gross_margin=gm,
+            monthly_breakdown=breakdown,
+        )
+
+    ml_d = monthly_ledger.get("districts", {})
+    sub_dist_rows: List[TargetCompletionRow] = []
+    for idx, d in enumerate(DISTRICTS_CORE, 1):
+        sub_dist_rows.append(
+            _build_row("district", str(idx), d, ml_d.get(d, {}), live_dist_map.get(d), district=d, has_target=True)
+        )
+    for d in DISTRICTS_ALL:
+        if d in DISTRICTS_CORE:
+            continue
+        is_sk = (d == "商客")
+        sub_dist_rows.append(
+            _build_row(
+                "shangke" if is_sk else "hq",
+                "4" if is_sk else "",
+                d,
+                ml_d.get(d, {}),
+                live_dist_map.get(d),
+                district=d,
+                has_target=False,
+            )
+        )
+
+    tot_breakdown: Dict[int, Dict[str, float]] = {}
+    for m in selected_months:
+        tot_breakdown[m] = {
+            "base_target": sum(r.monthly_breakdown[m]["base_target"] for r in sub_dist_rows),
+            "base_actual": sum(r.monthly_breakdown[m]["base_actual"] for r in sub_dist_rows),
+            "profit_target": sum(r.monthly_breakdown[m]["profit_target"] for r in sub_dist_rows),
+            "profit_actual": sum(r.monthly_breakdown[m]["profit_actual"] for r in sub_dist_rows),
+        }
+    t_bt = sum(r.base_target_wan for r in sub_dist_rows)
+    t_ba = sum(r.base_actual_wan for r in sub_dist_rows)
+    t_pt = sum(r.profit_target_wan for r in sub_dist_rows)
+    t_pa = sum(r.profit_actual_wan for r in sub_dist_rows)
+    t_br = (t_ba / t_bt) if t_bt > 1e-9 else None
+    t_pr = (t_pa / t_pt) if t_pt > 1e-9 else None
+    tot_row = TargetCompletionRow(
+        row_type="total",
+        seq_label="合计",
+        unit="合计",
+        base_target_wan=t_bt,
+        base_actual_wan=t_ba,
+        base_rate=t_br,
+        base_diff_wan=(t_ba - t_bt) if t_bt > 1e-9 else None,
+        base_prog_diff=(t_br - time_progress) if t_br is not None else None,
+        profit_target_wan=t_pt,
+        profit_actual_wan=t_pa,
+        profit_rate=t_pr,
+        profit_diff_wan=(t_pa - t_pt) if t_pt > 1e-9 else None,
+        profit_prog_diff=(t_pr - time_progress) if t_pr is not None else None,
+        gross_margin=(t_pa / t_ba) if abs(t_ba) > 1e-9 else None,
+        monthly_breakdown=tot_breakdown,
+    )
+    district_rows = [tot_row] + sub_dist_rows
+
+    ml_s = monthly_ledger.get("stations", {})
+    station_rows: List[TargetCompletionRow] = []
+    for idx, st in enumerate(stations, 1):
+        sn = st["name"]
+        dist = st.get("district", "")
+        short = str(st.get("short_name", "") or "").strip() or sn
+        has_t = dist in DISTRICTS_CORE
+        station_rows.append(
+            _build_row(
+                "station",
+                str(idx),
+                sn,
+                ml_s.get(sn, {}),
+                live_st_map.get(sn),
+                district=dist,
+                short_name=short,
+                has_target=has_t,
+            )
+        )
+
+    return TargetCompletionResult(
+        mode=mode,
+        mode_title=mode_title,
+        period_label=period_label,
+        file_tag=file_tag,
+        year=year,
+        report_date=report_date,
+        selected_months=selected_months,
+        time_progress=time_progress,
+        used_live_month=live_month,
+        district_rows=district_rows,
+        station_rows=station_rows,
+    )
+
+

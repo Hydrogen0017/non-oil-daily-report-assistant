@@ -21,7 +21,7 @@ import openpyxl
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 
-from calculator import DistrictRowResult, ReportResult, StationRankRow
+from calculator import DistrictRowResult, ReportResult, StationRankRow, TargetCompletionResult, TargetCompletionRow
 
 FONT_NAME = "思源黑体"
 
@@ -911,3 +911,364 @@ def _build_cum_sheet(
 
     for c in range(1, 15):
         ws.column_dimensions[get_column_letter(c)].width = 24 if c == 1 else 15.5
+
+
+def export_target_completion_excel(tc: TargetCompletionResult, output_path: str) -> None:
+    """
+    导出多周期《目标完成情况》三表联动标准 Excel 工作簿：
+    1. 县区目标完成情况（全公司合计 + 片区 + 辅助单位，含基础品类与毛利双指标及超欠进度）
+    2. 分站目标完成情况（44 站目标、完成、完成率、超欠额、超欠进度、毛利率 + 合计行）
+    3. 月度明细底稿（所选月份逐月基础品类与毛利目标/完成，供前两表公式实时联动与溯源核对）
+    """
+    wb = openpyxl.Workbook()
+    cached: Dict[str, Dict[str, Any]] = {
+        "县区目标完成情况": {},
+        "分站目标完成情况": {},
+        "月度明细底稿": {},
+    }
+
+    ws_dist = wb.active
+    ws_dist.title = "县区目标完成情况"
+    ws_st = wb.create_sheet("分站目标完成情况")
+    ws_raw = wb.create_sheet("月度明细底稿")
+
+    fill_hdr = PatternFill("solid", fgColor=COLOR_HEADER_BLUE)
+    fill_tot = PatternFill("solid", fgColor=COLOR_TOTAL_BLUE)
+    fill_sub = PatternFill("solid", fgColor="F2F6FC")
+    border = _make_border()
+    align_c = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    align_l = Alignment(horizontal="left", vertical="center", wrap_text=True)
+    align_r = Alignment(horizontal="right", vertical="center", wrap_text=True)
+
+    months = tc.selected_months
+    m_cnt = len(months)
+    tp = tc.time_progress
+    live_note = f"（{tc.used_live_month}月已实时联动当前日报数据）" if tc.used_live_month else "（均取自月度历史台账）"
+
+    ws_raw.views.sheetView[0].showGridLines = True
+    raw_sh = "'月度明细底稿'"
+    ws_raw["A1"] = f"{tc.year}年目标完成情况 — 所选月份逐月明细底稿（{tc.period_label}）{live_note}"
+    ws_raw["A1"].font = Font(name=FONT_NAME, size=13, bold=True, color="111827")
+    ws_raw.row_dimensions[1].height = 28
+
+    col_bt_start = 2
+    col_ba_start = col_bt_start + m_cnt
+    col_pt_start = col_ba_start + m_cnt
+    col_pa_start = col_pt_start + m_cnt
+    total_raw_cols = col_pa_start + m_cnt - 1
+
+    ws_raw.cell(3, 1, "单位/站点")
+    for idx_m, m in enumerate(months):
+        ws_raw.cell(3, col_bt_start + idx_m, f"{m}月\n基础目标")
+        ws_raw.cell(3, col_ba_start + idx_m, f"{m}月\n基础完成")
+        ws_raw.cell(3, col_pt_start + idx_m, f"{m}月\n毛利目标")
+        ws_raw.cell(3, col_pa_start + idx_m, f"{m}月\n毛利完成")
+    ws_raw.row_dimensions[3].height = 36
+    for c in range(1, total_raw_cols + 1):
+        cell = ws_raw.cell(3, c)
+        cell.fill = fill_hdr
+        cell.font = Font(name=FONT_NAME, size=10, bold=True)
+        cell.alignment = align_c
+        cell.border = border
+
+    dist_raw_row_map: Dict[str, int] = {}
+    cur_raw_r = 4
+    for dr in tc.district_rows:
+        if dr.row_type == "total":
+            continue
+        dist_raw_row_map[dr.unit] = cur_raw_r
+        ws_raw.row_dimensions[cur_raw_r].height = 24
+        ws_raw.cell(cur_raw_r, 1, dr.unit)
+        for idx_m, m in enumerate(months):
+            rec = dr.monthly_breakdown.get(m, {})
+            ws_raw.cell(cur_raw_r, col_bt_start + idx_m, rec.get("base_target", 0.0))
+            ws_raw.cell(cur_raw_r, col_ba_start + idx_m, rec.get("base_actual", 0.0))
+            ws_raw.cell(cur_raw_r, col_pt_start + idx_m, rec.get("profit_target", 0.0))
+            ws_raw.cell(cur_raw_r, col_pa_start + idx_m, rec.get("profit_actual", 0.0))
+        for c in range(1, total_raw_cols + 1):
+            cell = ws_raw.cell(cur_raw_r, c)
+            cell.font = Font(name=FONT_NAME, size=10)
+            cell.border = border
+            cell.alignment = align_l if c == 1 else align_r
+            if c >= 2:
+                cell.number_format = "0.0"
+        cur_raw_r += 1
+
+    cur_raw_r += 1
+    ws_raw.cell(cur_raw_r, 1, "分站逐月明细（万元）")
+    ws_raw.cell(cur_raw_r, 1).font = Font(name=FONT_NAME, size=11, bold=True)
+    ws_raw.row_dimensions[cur_raw_r].height = 24
+    cur_raw_r += 1
+
+    ws_raw.cell(cur_raw_r, 1, "站点名称")
+    for idx_m, m in enumerate(months):
+        ws_raw.cell(cur_raw_r, col_bt_start + idx_m, f"{m}月\n基础目标")
+        ws_raw.cell(cur_raw_r, col_ba_start + idx_m, f"{m}月\n基础完成")
+        ws_raw.cell(cur_raw_r, col_pt_start + idx_m, f"{m}月\n毛利目标")
+        ws_raw.cell(cur_raw_r, col_pa_start + idx_m, f"{m}月\n毛利完成")
+    ws_raw.row_dimensions[cur_raw_r].height = 36
+    for c in range(1, total_raw_cols + 1):
+        cell = ws_raw.cell(cur_raw_r, c)
+        cell.fill = fill_sub
+        cell.font = Font(name=FONT_NAME, size=10, bold=True)
+        cell.alignment = align_c
+        cell.border = border
+    cur_raw_r += 1
+
+    st_raw_row_map: Dict[str, int] = {}
+    for sr in tc.station_rows:
+        st_raw_row_map[sr.unit] = cur_raw_r
+        ws_raw.row_dimensions[cur_raw_r].height = 22
+        ws_raw.cell(cur_raw_r, 1, sr.unit)
+        for idx_m, m in enumerate(months):
+            rec = sr.monthly_breakdown.get(m, {})
+            ws_raw.cell(cur_raw_r, col_bt_start + idx_m, rec.get("base_target", 0.0))
+            ws_raw.cell(cur_raw_r, col_ba_start + idx_m, rec.get("base_actual", 0.0))
+            ws_raw.cell(cur_raw_r, col_pt_start + idx_m, rec.get("profit_target", 0.0))
+            ws_raw.cell(cur_raw_r, col_pa_start + idx_m, rec.get("profit_actual", 0.0))
+        for c in range(1, total_raw_cols + 1):
+            cell = ws_raw.cell(cur_raw_r, c)
+            cell.font = Font(name=FONT_NAME, size=10)
+            cell.border = border
+            cell.alignment = align_l if c == 1 else align_r
+            if c >= 2:
+                cell.number_format = "0.0"
+        cur_raw_r += 1
+
+    ws_raw.column_dimensions["A"].width = 28.0
+    for c in range(2, total_raw_cols + 1):
+        ws_raw.column_dimensions[get_column_letter(c)].width = 13.0
+
+    bt_c1, bt_c2 = get_column_letter(col_bt_start), get_column_letter(col_bt_start + m_cnt - 1)
+    ba_c1, ba_c2 = get_column_letter(col_ba_start), get_column_letter(col_ba_start + m_cnt - 1)
+    pt_c1, pt_c2 = get_column_letter(col_pt_start), get_column_letter(col_pt_start + m_cnt - 1)
+    pa_c1, pa_c2 = get_column_letter(col_pa_start), get_column_letter(col_pa_start + m_cnt - 1)
+
+    def _build_tc_table(
+        ws: Any,
+        sheet_title: str,
+        rows: List[TargetCompletionRow],
+        is_station_mode: bool,
+        raw_row_map: Dict[str, int],
+        cache_dict: Dict[str, Any],
+    ) -> None:
+        ws.views.sheetView[0].showGridLines = True
+        off = 1 if is_station_mode else 0
+        last_col = 13 + off
+        last_col_l = get_column_letter(last_col)
+
+        ws.merge_cells(f"A1:{last_col_l}1")
+        ws["A1"] = f"非油品{tc.mode_title}（{sheet_title}）"
+        ws["A1"].font = Font(name=FONT_NAME, size=20, bold=True, color="111827")
+        ws["A1"].alignment = align_c
+        ws.row_dimensions[1].height = 44
+
+        ws.merge_cells("A2:G2")
+        ws["A2"] = f"统计周期：{tc.period_label}"
+        ws["A2"].font = Font(name=FONT_NAME, size=14, bold=True, color="111827")
+        ws["A2"].alignment = align_l
+
+        prog_c1 = get_column_letter(8)
+        prog_c2 = get_column_letter(10 + off)
+        ws.merge_cells(f"{prog_c1}2:{prog_c2}2")
+        ws[f"{prog_c1}2"] = f"时间进度：{tp * 100:.1f}%"
+        ws[f"{prog_c1}2"].font = Font(name=FONT_NAME, size=12, bold=True, color="1B4F9C")
+        ws[f"{prog_c1}2"].alignment = align_r
+
+        unit_c1 = get_column_letter(11 + off)
+        ws.merge_cells(f"{unit_c1}2:{last_col_l}2")
+        ws[f"{unit_c1}2"] = "单位：万元"
+        ws[f"{unit_c1}2"].font = Font(name=FONT_NAME, size=11, bold=True, color=COLOR_MUTED_TEXT)
+        ws[f"{unit_c1}2"].alignment = align_r
+        ws.row_dimensions[2].height = 32
+
+        ws.merge_cells(f"A3:{last_col_l}3")
+        ws["A3"] = f"数据口径：剔除非非互促赠券后净额{live_note}   |   超欠额＝实际完成－目标计划；超欠进度＝完成率－时间进度({tp*100:.1f}%)"
+        ws["A3"].font = Font(name=FONT_NAME, size=10.5, bold=True, color="374151")
+        ws["A3"].alignment = align_l
+        ws.row_dimensions[3].height = 26
+
+        for c_fix in range(1, 3 + off):
+            cl = get_column_letter(c_fix)
+            ws.merge_cells(f"{cl}4:{cl}5")
+        c_b1, c_b2 = get_column_letter(3 + off), get_column_letter(7 + off)
+        c_p1, c_p2 = get_column_letter(8 + off), get_column_letter(13 + off)
+        ws.merge_cells(f"{c_b1}4:{c_b2}4")
+        ws.merge_cells(f"{c_p1}4:{c_p2}4")
+
+        ws["A4"] = "序号"
+        if is_station_mode:
+            ws["B4"] = "片区"
+            ws["C4"] = "站点名称"
+        else:
+            ws["B4"] = "单位"
+        ws[f"{c_b1}4"] = "基础品类完成情况"
+        ws[f"{c_p1}4"] = "毛利完成情况"
+
+        sub_hdrs = [
+            "目标计划\n(万元)", "实际完成\n(万元)", "完成率", "超欠额\n(万元)", "超欠进度",
+            "目标计划\n(万元)", "实际完成\n(万元)", "完成率", "超欠额\n(万元)", "超欠进度", "毛利率",
+        ]
+        for idx_h, h_txt in enumerate(sub_hdrs):
+            ws.cell(5, 3 + off + idx_h, h_txt)
+
+        for rr in (4, 5):
+            for cc in range(1, last_col + 1):
+                cell = ws.cell(rr, cc)
+                cell.fill = fill_hdr
+                cell.font = Font(name=FONT_NAME, size=11, bold=True, color="0F172A")
+                cell.alignment = align_c
+                cell.border = border
+        ws.row_dimensions[4].height = 30
+        ws.row_dimensions[5].height = 46
+
+        data_rows = rows
+        if is_station_mode:
+            t_bt = sum(x.base_target_wan for x in rows)
+            t_ba = sum(x.base_actual_wan for x in rows)
+            t_pt = sum(x.profit_target_wan for x in rows)
+            t_pa = sum(x.profit_actual_wan for x in rows)
+            t_br = (t_ba / t_bt) if t_bt > 1e-9 else None
+            t_pr = (t_pa / t_pt) if t_pt > 1e-9 else None
+            st_tot = TargetCompletionRow(
+                row_type="total", seq_label="合计", unit="合计", district="合计", short_name="合计",
+                base_target_wan=t_bt, base_actual_wan=t_ba, base_rate=t_br,
+                base_diff_wan=(t_ba - t_bt) if t_bt > 1e-9 else None,
+                base_prog_diff=(t_br - tp) if t_br is not None else None,
+                profit_target_wan=t_pt, profit_actual_wan=t_pa, profit_rate=t_pr,
+                profit_diff_wan=(t_pa - t_pt) if t_pt > 1e-9 else None,
+                profit_prog_diff=(t_pr - tp) if t_pr is not None else None,
+                gross_margin=(t_pa / t_ba) if abs(t_ba) > 1e-9 else None,
+            )
+            data_rows = [st_tot] + rows
+
+        r_first = 7
+        r_last = 6 + len(data_rows) - 1
+
+        col_bt = get_column_letter(3 + off)
+        col_ba = get_column_letter(4 + off)
+        col_br = get_column_letter(5 + off)
+        col_bd = get_column_letter(6 + off)
+        col_bp = get_column_letter(7 + off)
+        col_pt = get_column_letter(8 + off)
+        col_pa = get_column_letter(9 + off)
+        col_pr = get_column_letter(10 + off)
+        col_pd = get_column_letter(11 + off)
+        col_pp = get_column_letter(12 + off)
+        col_gm = get_column_letter(13 + off)
+
+        for idx_r, row_obj in enumerate(data_rows):
+            r = 6 + idx_r
+            is_tot = (row_obj.row_type == "total")
+            ws.row_dimensions[r].height = 30 if is_tot else (28 if not is_station_mode else 25)
+
+            if is_tot:
+                ws.merge_cells(f"A{r}:{get_column_letter(2 + off)}{r}")
+                ws[f"A{r}"] = "合计"
+            elif is_station_mode:
+                ws[f"A{r}"] = row_obj.seq_label
+                ws[f"B{r}"] = row_obj.district
+                ws[f"C{r}"] = row_obj.short_name or row_obj.unit
+            else:
+                ws[f"A{r}"] = row_obj.seq_label
+                ws[f"B{r}"] = row_obj.unit
+
+            if is_tot:
+                ws[f"{col_bt}{r}"] = f"=SUM({col_bt}{r_first}:{col_bt}{r_last})"
+                ws[f"{col_ba}{r}"] = f"=SUM({col_ba}{r_first}:{col_ba}{r_last})"
+                ws[f"{col_pt}{r}"] = f"=SUM({col_pt}{r_first}:{col_pt}{r_last})"
+                ws[f"{col_pa}{r}"] = f"=SUM({col_pa}{r_first}:{col_pa}{r_last})"
+            else:
+                rr_raw = raw_row_map.get(row_obj.unit)
+                if rr_raw:
+                    ws[f"{col_bt}{r}"] = f"=SUM({raw_sh}!{bt_c1}{rr_raw}:{bt_c2}{rr_raw})" if row_obj.base_target_wan > 0 else None
+                    ws[f"{col_ba}{r}"] = f"=SUM({raw_sh}!{ba_c1}{rr_raw}:{ba_c2}{rr_raw})"
+                    ws[f"{col_pt}{r}"] = f"=SUM({raw_sh}!{pt_c1}{rr_raw}:{pt_c2}{rr_raw})" if row_obj.profit_target_wan > 0 else None
+                    ws[f"{col_pa}{r}"] = f"=SUM({raw_sh}!{pa_c1}{rr_raw}:{pa_c2}{rr_raw})"
+                else:
+                    ws[f"{col_bt}{r}"] = row_obj.base_target_wan if row_obj.base_target_wan > 0 else None
+                    ws[f"{col_ba}{r}"] = row_obj.base_actual_wan
+                    ws[f"{col_pt}{r}"] = row_obj.profit_target_wan if row_obj.profit_target_wan > 0 else None
+                    ws[f"{col_pa}{r}"] = row_obj.profit_actual_wan
+
+            if ws[f"{col_bt}{r}"].value is not None:
+                cache_dict[f"{col_bt}{r}"] = row_obj.base_target_wan
+            cache_dict[f"{col_ba}{r}"] = row_obj.base_actual_wan
+            if ws[f"{col_pt}{r}"].value is not None:
+                cache_dict[f"{col_pt}{r}"] = row_obj.profit_target_wan
+            cache_dict[f"{col_pa}{r}"] = row_obj.profit_actual_wan
+
+            if row_obj.base_rate is not None:
+                ws[f"{col_br}{r}"] = f"=IF({col_bt}{r}>0, {col_ba}{r}/{col_bt}{r}, 0)"
+                ws[f"{col_bd}{r}"] = f"={col_ba}{r}-{col_bt}{r}"
+                ws[f"{col_bp}{r}"] = f"={col_br}{r}-{tp:.8f}"
+                cache_dict[f"{col_br}{r}"] = row_obj.base_rate
+                cache_dict[f"{col_bd}{r}"] = row_obj.base_diff_wan
+                cache_dict[f"{col_bp}{r}"] = row_obj.base_prog_diff
+
+            if row_obj.profit_rate is not None:
+                ws[f"{col_pr}{r}"] = f"=IF({col_pt}{r}>0, {col_pa}{r}/{col_pt}{r}, 0)"
+                ws[f"{col_pd}{r}"] = f"={col_pa}{r}-{col_pt}{r}"
+                ws[f"{col_pp}{r}"] = f"={col_pr}{r}-{tp:.8f}"
+                cache_dict[f"{col_pr}{r}"] = row_obj.profit_rate
+                cache_dict[f"{col_pd}{r}"] = row_obj.profit_diff_wan
+                cache_dict[f"{col_pp}{r}"] = row_obj.profit_prog_diff
+
+            if row_obj.gross_margin is not None:
+                ws[f"{col_gm}{r}"] = f"=IF({col_ba}{r}<>0, {col_pa}{r}/{col_ba}{r}, 0)"
+                cache_dict[f"{col_gm}{r}"] = row_obj.gross_margin
+
+            for cc in range(1, last_col + 1):
+                cell = ws.cell(r, cc)
+                col_l = get_column_letter(cc)
+                is_neg = False
+                if col_l in (col_bd, col_bp) and row_obj.base_diff_wan is not None and row_obj.base_prog_diff is not None:
+                    is_neg = (row_obj.base_diff_wan < -1e-6) if col_l == col_bd else (row_obj.base_prog_diff < -1e-6)
+                elif col_l in (col_pd, col_pp) and row_obj.profit_diff_wan is not None and row_obj.profit_prog_diff is not None:
+                    is_neg = (row_obj.profit_diff_wan < -1e-6) if col_l == col_pd else (row_obj.profit_prog_diff < -1e-6)
+
+                cell.font = Font(
+                    name=FONT_NAME,
+                    size=10.5,
+                    bold=is_tot,
+                    color="B91C1C" if (is_neg and not is_tot) else "111827",
+                )
+                cell.alignment = align_c
+                cell.border = border
+                if is_tot:
+                    cell.fill = fill_tot
+                if cell.value is not None:
+                    if col_l in (col_bt, col_ba, col_pt, col_pa):
+                        cell.number_format = "0.0"
+                    elif col_l in (col_bd, col_pd):
+                        cell.number_format = "+0.0;-0.0;0.0"
+                    elif col_l in (col_br, col_pr, col_gm):
+                        cell.number_format = "0.0%"
+                    elif col_l in (col_bp, col_pp):
+                        cell.number_format = "+0.0%;-0.0%;0.0%"
+
+        if is_station_mode:
+            widths = [7.5, 14.0, 14.5, 15.0, 15.0, 12.5, 14.0, 13.5, 15.0, 15.0, 12.5, 14.0, 13.5, 12.0]
+        else:
+            widths = [8.0, 16.0, 16.0, 16.0, 13.0, 15.0, 14.5, 16.0, 16.0, 13.0, 15.0, 14.5, 12.5]
+        for ci, w in enumerate(widths, 1):
+            ws.column_dimensions[get_column_letter(ci)].width = w
+
+        ws.print_area = f"A1:{last_col_l}{r_last}"
+        ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
+        ws.page_setup.paperSize = ws.PAPERSIZE_A4
+        ws.sheet_properties.pageSetUpPr.fitToPage = True
+        ws.page_setup.fitToWidth = 1
+        ws.page_setup.fitToHeight = 1 if not is_station_mode else 0
+
+    _build_tc_table(ws_dist, "片区汇总", tc.district_rows, False, dist_raw_row_map, cached["县区目标完成情况"])
+    _build_tc_table(ws_st, "分站明细", tc.station_rows, True, st_raw_row_map, cached["分站目标完成情况"])
+
+    wb.calculation.calcMode = "auto"
+    wb.calculation.fullCalcOnLoad = True
+
+    os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
+    wb.save(output_path)
+    wb.close()
+    _inject_cached_values(output_path, cached)
+
